@@ -1,6 +1,6 @@
 import { oval,rect,poly,grad,glow,seedRandom,spark } from './draw.js?v=5'
 import { nineSlice } from './assets.js?v=5'
-import { exposedFaces } from '../core/sim.mjs?v=5'
+import { exposedFaces,polygon } from '../core/sim.mjs?v=5'
 import { cannonX,cannonY } from '../core/constants.mjs?v=5'
 
 const ink='#0b2431', gold=['#fff5b0','#ffbe32','#ac5719']
@@ -40,40 +40,104 @@ function frame(c,p) {
   }
 }
 
-function rock(c,t,p,rnd,id) {
-  const wedge=t.type==='wedge', obs=t.type==='obsidian', crack=t.type==='fragile_block'
-  const a=obs?['#c889fb','#6b398e','#402658','#281c3b']:crack?['#fff1a7','#efa657','#ae5835','#783224']:p.wall
-  const shape=wedge?[.03,.12,.12,.03,.92,.03,.96,.08,.08,.96,.03,.92]:
-    [.03,.16,.15,.035,.83,.035,.965,.16,.965,.87,.85,.968,.14,.968,.03,.845]
-  c.save(); c.translate(0,.067);poly(c,shape,'#091f288a',ink,.054);c.restore()
+function rock(c,t,p,rnd) {
+  if(t.type==='wall' || t.type==='wedge'){
+    c.fillStyle=grad(c,0,1,[p.wall[1],p.wall[2]])
+    c.fillRect(0,0,1,1)
+    for(let i=0;i<6;i++) {
+      const x=.2+rnd()*.55,y=.3+rnd()*.42
+      rect(c,x,y,.04+rnd()*.086,.05,.022,i%2?'#ffffff24':'#061b312b')
+    }
+    return
+  }
+  const obs=t.type==='obsidian'
+  const a=obs?['#c889fb','#6b398e','#402658','#281c3b']:['#fff1a7','#efa657','#ae5835','#783224']
+  const shape=[.03,.16,.15,.035,.83,.035,.965,.16,.965,.87,.85,.968,.14,.968,.03,.845]
   poly(c,shape,a[3],ink,.055)
-  const top=wedge?[.05,.12,.14,.042,.89,.042,.09,.835,.05,.79]:
-    [.05,.14,.15,.045,.84,.045,.946,.15,.925,.683,.81,.82,.162,.82,.05,.72]
+  const top=[.05,.14,.15,.045,.84,.045,.946,.15,.925,.683,.81,.82,.162,.82,.05,.72]
   poly(c,top,grad(c,0,.9,[a[1],a[2]]),a[3],.025)
-  poly(c,wedge?[.05,.12,.14,.04,.89,.04,.78,.164,.19,.174,.05,.31]:
-    [.05,.14,.15,.04,.84,.04,.946,.15,.835,.22,.59,.185,.49,.229,.176,.2,.05,.35],a[0])
-  poly(c,wedge?[.09,.835,.89,.04,.945,.09,.08,.96]:[.95,.16,.955,.84,.82,.94,.81,.82,.91,.65,.85,.39],a[2])
+  poly(c,[.05,.14,.15,.04,.84,.04,.946,.15,.835,.22,.59,.185,.49,.229,.176,.2,.05,.35],a[0])
+  poly(c,[.95,.16,.955,.84,.82,.94,.81,.82,.91,.65,.85,.39],a[2])
   poly(c,[.08,.2,.18,.17,.13,.48,.075,.54],'#ffffff38')
   if(obs) {
     poly(c,[.18,.208,.47,.23,.85,.72,.56,.58,.34,.8],'#251b3b')
     poly(c,[.47,.23,.83,.14,.73,.47],'#d881ff55')
-  } else if(crack) {
+  } else {
     for(const pts of [[.22,.03,.47,.29,.34,.54,.67,.67,.63,.94],[.34,.54,.18,.47,.03,.6],[.47,.29,.65,.33,.92,.14]])
       poly(c,pts,null,a[3],.057)
-  } else {
-    for(let i=0;i<6;i++) {
-      const x=.2+rnd()*.55,y=.3+rnd()*.42
-      if(!wedge || x+y<.78) rect(c,x,y,.04+rnd()*.086,.05,.022,i%2?'#ffffff24':'#061b312b')
-    }
-    if(id==='forest'){
-      for(let j=0;j<5;j++) {
-        const x=.14+j*.13, y=.072+rnd()*.036
-        oval(c,x,y,.11,j===1?.146:.08,'#407b36')
-        oval(c,x,y-.048,.11,.08,'#89c841')
-        oval(c,x-.018,y-.086,.077,.034,'#d7f662')
-      }
-    }
   }
+}
+
+function wallTexture(c,img,open) {
+  // A missing face is shared with the tile across that edge.
+  const hasTop=!open.has('T'),hasBottom=!open.has('B')
+  const hasLeft=!open.has('L'),hasRight=!open.has('R')
+  const cutX=img.width*.05,cutY=img.height*.05
+  const x=hasLeft?cutX:0,y=hasTop?cutY:0
+  const w=img.width-x-(hasRight?cutX:0),h=img.height-y-(hasBottom?cutY:0)
+  c.drawImage(img,x,y,w,h,0,0,1,1)
+}
+
+function walls(c,{tiles,chapterId:id},faces,p,assets,rnd) {
+  // Snap both sides of each join to the same pixel in the cached layer.
+  const {a:u,e:ox,f:oy}=c.getTransform()
+  const px=x=>Math.round(ox+x*u),py=y=>Math.round(oy+y*u)
+  const shape=new Path2D(),light=new Path2D(),shade=new Path2D()
+  const open=new Map()
+  for(const t of tiles){
+    const [[x,y],...points]=polygon(t)
+    shape.moveTo(px(x),py(y))
+    for(const [a,b] of points)shape.lineTo(px(a),py(b))
+    shape.closePath()
+    if(t.type==='wall')open.set(t,new Set())
+  }
+  for(const f of faces){
+    if(f.tile.type!=='wall' && f.tile.type!=='wedge')continue
+    open.get(f.tile)?.add(f.side)
+    const edge=f.ny<0 || f.side==='L'?light:shade
+    edge.moveTo(px(f.x),py(f.y))
+    edge.lineTo(px(2*f.cx-f.x),py(2*f.cy-f.y))
+  }
+
+  // Cast one shadow from the combined silhouette before painting any tile.
+  c.save()
+  c.resetTransform()
+  c.shadowColor='#040815dc'
+  c.shadowBlur=.12*u
+  c.shadowOffsetY=.065*u
+  c.fillStyle=ink
+  c.fill(shape)
+  c.shadowColor='transparent'
+
+  // Textures cover the inner half of the outline. Bevels stay inside the rock.
+  c.strokeStyle='#10121c'
+  c.lineWidth=.075*u
+  c.stroke(light); c.stroke(shade)
+  c.clip(shape)
+  for(const t of tiles){
+    const x=px(t.x),y=py(t.y)
+    c.save()
+    c.setTransform(px(t.x+1)-x,0,0,py(t.y+1)-y,x,y)
+    if(t.orientation){
+      c.translate(.5,.5)
+      c.rotate(['TL','TR','BR','BL'].indexOf(t.orientation)*Math.PI/2)
+      c.translate(-.5,-.5)
+    }
+    const key=t.type==='obsidian'?'tiles/obsidian_wall':t.type==='fragile_block'?'objects/fragile_block':'tiles/'+id+'_'+t.type
+    const alt=id==='lava' && t.type==='wall' && (t.x+t.y)%2===1
+    const img=assets.get(alt?'tiles/lava_wall_alt':key)
+    if(!img)rock(c,t,p,rnd)
+    else if(t.type==='wall')wallTexture(c,img,open.get(t))
+    else c.drawImage(img,0,0,1,1)
+    c.restore()
+  }
+  c.lineCap='butt'
+  c.lineWidth=.085*u
+  c.strokeStyle=id==='forest'?'rgba(226,232,206,0.38)':p.wall[0]+'99'
+  c.stroke(light)
+  c.strokeStyle=id==='forest'?'rgba(32,40,24,0.55)':p.wall[3]+'bb'
+  c.stroke(shade)
+  c.restore()
 }
 
 export function surface(c,state,p,assets) {
@@ -110,33 +174,9 @@ export function surface(c,state,p,assets) {
   }
   if(border)nineSlice(c,border,id)
   const u=c.getTransform().a
-  for(const t of state.tiles){
-    const key=t.type==='obsidian'?'tiles/obsidian_wall':t.type==='fragile_block'?'objects/fragile_block':'tiles/'+id+'_'+t.type
-    c.save(); c.translate(t.x+.5,t.y+.5)
-    if(t.orientation)c.rotate(['TL','TR','BR','BL'].indexOf(t.orientation)*Math.PI/2)
-    c.translate(-.5,-.5)
-    const alt=id==='lava' && t.type==='wall' && (t.x+t.y)%2===1
-    const img=assets.get(alt?'tiles/lava_wall_alt':key)
-    if(img){
-      c.shadowColor='#040815dc'
-      c.shadowBlur=.12*u
-      c.shadowOffsetY=.065*u
-      if(t.type==='wall' || t.type==='wedge'){
-        // Bevel follows the actual reflective face, including the hypotenuse.
-        const path=t.orientation?[0,0,1,0,0,1]:[0,0,1,0,1,1,0,1]
-        poly(c,path,ink,'#10121c',.075)
-        c.shadowColor='transparent'
-        c.drawImage(img,0,0,1,1)
-        c.clip()
-        c.strokeStyle=grad(c,0,1,[p.frame[0],'#fff4bfaa',p.frame[2]])
-        c.lineWidth=.085
-        c.stroke()
-      } else c.drawImage(img,0,0,1,1)
-    }
-    else rock(c,t,p,rnd,id)
-    c.restore()
-  }
-  for (const f of exposedFaces(state.tiles).filter(f=>f.ice)){
+  const faces=exposedFaces(state.tiles)
+  walls(c,state,faces,p,assets,rnd)
+  for (const f of faces.filter(f=>f.ice)){
     c.save(); c.translate(f.cx,f.cy); c.rotate(Math.atan2(f.nx,-f.ny))
     const img=assets.get('objects/ice_mirror')
     if(img){
@@ -215,6 +255,14 @@ export function badge(c,x,y,text,color,unit) {
   c.restore()
 }
 
+function pill(c,text,color,unit,fill=color) {
+  const stroke=Math.min(2,Math.max(1.5,.018*unit))/unit
+  rect(c,-.269,.18,.538,.31,.11,'#111622',color,stroke)
+  c.font='900 .29px "Segoe UI", Arial, sans-serif'
+  c.textAlign='center'; c.textBaseline='middle'
+  c.fillStyle=fill; c.fillText(text,0,.36)
+}
+
 function slime(c,id,t) {
   const tones={
     forest:['#ffbd7d','#ff5e55','#c11954'], lava:['#fffcad','#ffbf1e','#f1461a'],
@@ -271,10 +319,7 @@ export function entity(c,i,id,assets,time,reaction,unit,txt) {
       oval(c,0,0,.455,.455,null,'#111531aa',stroke*2)
       oval(c,0,0,.455,.455,color+'0b',color,stroke)
       oval(c,-.28,-.35,.082,.021,'#fff',null,0,-.67)
-      rect(c,-.269,.204,.538,.31,.11,'#11182a',color,stroke)
-      c.font='900 .29px "Segoe UI", Arial, sans-serif'
-      c.textAlign='center'; c.textBaseline='middle'
-      c.fillStyle=color; c.fillText(txt.mult(n),0,.35)
+      pill(c,txt.mult(n),color,unit)
     }
     if(reaction==='SHIELD_BLOCK'){
       spark(c,.3,-.4,.15+.07*Math.sin(time*10),'#fff')
@@ -285,7 +330,6 @@ export function entity(c,i,id,assets,time,reaction,unit,txt) {
     const scale=.96/Math.max(img.width,img.height)
     const w=img.width*scale,h=img.height*scale
     c.drawImage(img,-w/2,-h/2,w,h)
-    if(i.type==='energy_orb')badge(c,.26,.3,txt.boost,'#ffea55',unit)
   }
   else if(i.type==='bomb') {
     poly(c,[0,-.29,.04,-.48,.21,-.5],null,'#ffca64',.06)
@@ -298,7 +342,6 @@ export function entity(c,i,id,assets,time,reaction,unit,txt) {
     glow(c,0,0,.73,'#ffe23497')
     oval(c,0,0,.331,.331,grad(c,-.33,.66,gold),'#fff490',.04)
     poly(c,[.057,-.28,-.182,.028,-.025,.028,-.069,.26,.192,-.068,.039,-.068],'#fff','#c77613',.02)
-    badge(c,.26,.3,txt.boost,'#ffea55',unit)
   } else {
     const a=i.type==='portal_a',color=a?'#4bf0ff':'#ff8bdf'
     glow(c,0,0,.71,color+'a0')
@@ -312,5 +355,6 @@ export function entity(c,i,id,assets,time,reaction,unit,txt) {
     c.restore()
     badge(c,0,0,txt[i.type],color,unit)
   }
+  if(i.type==='energy_orb')pill(c,txt.boost,'#F2C14E',unit,'#FFF1C2')
   c.restore()
 }
