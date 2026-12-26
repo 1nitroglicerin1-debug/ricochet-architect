@@ -1,13 +1,13 @@
-import { RAD, MIN_ANGLE, MAX_ANGLE } from './core/constants.mjs'
-import { levels } from './core/levels.mjs?v=4'
-import { initialState, simulateShot } from './core/sim.mjs'
-import { Platform, readSave, writeSave } from './sdk/yandex.js'
-import { Sound } from './audio/sound.js'
-import { AssetManager } from './render/assets.js?v=4'
-import { Renderer } from './render/renderer.js?v=4'
-import { Hud } from './ui/hud.js?v=4'
-import { translate, languages } from './ui/i18n.js'
-import { requestAngle } from './ui/hint.js'
+import { RAD, MIN_ANGLE, MAX_ANGLE } from './core/constants.mjs?v=5'
+import { levels } from './core/levels.mjs?v=5'
+import { initialState, simulateShot } from './core/sim.mjs?v=5'
+import { Platform, readSave, writeSave } from './sdk/yandex.js?v=5'
+import { Sound } from './audio/sound.js?v=5'
+import { AssetManager } from './render/assets.js?v=5'
+import { Renderer } from './render/renderer.js?v=5'
+import { Hud } from './ui/hud.js?v=5'
+import { translate, languages } from './ui/i18n.js?v=5'
+import { requestAngle } from './ui/hint.js?v=5'
 
 const canvas=document.querySelector('#arena')
 const assets=new AssetManager(),sound=new Sound(),sdk=new Platform(),save=readSave()
@@ -58,7 +58,7 @@ async function loadArt(){
 window.addEventListener('resize',loadArt)
 function enter(id){
   history.length=0
-  renderer.particles=[]
+  renderer.effects.clear()
   Object.assign(model,{state:initialState(levels[id-1]),aim:null,hint:null,flight:null,
     mode:null,superBall:false,angle:Math.PI/2})
   guide();refresh()
@@ -68,7 +68,7 @@ function undo(){
   if(!history.length)return
   const lastShot=history.pop()
   save.stock=lastShot.stock;writeSave(save)
-  renderer.particles=[]
+  renderer.effects.clear()
   Object.assign(model,{...lastShot,mode:null,aim:null,hint:null})
   guide();refresh()
 }
@@ -138,7 +138,7 @@ function play(dt){
   const events=f.shot.events
   while(f.index<events.length && events[f.index].distance<=f.distance){
     const e=events[f.index++]
-    sound.play(e.type);renderer.burst(e)
+    sound.play(e.type);renderer.effects.emit(e)
     if(['MOB_HIT','BOMB_EXPLODE','ORB_BOOST'].includes(e.type)){
       model.state.items=model.state.items.filter(i=>i.id!==e.id)
     }
@@ -154,6 +154,7 @@ function play(dt){
   model.superBall=false
   model.flight=null
   if(s.status!=='playing'){
+    renderer.effects.clear()
     model.mode=s.status
     if(s.status==='win'){
       save.stars[s.id-1]=Math.max(save.stars[s.id-1],3-Math.max(0,s.maxBalls-s.balls-s.par))
@@ -253,7 +254,10 @@ function frame(now){
   const dt=last?Math.max(0,Math.min(.05,(now-last)/1000)):0
   last=now
   const active=!document.hidden && !away && !advertising && !model.mode
-  if(active && model.flight)play(dt)
+  if(active){
+    renderer.effects.advance(dt)
+    if(model.flight)play(dt)
+  }
   renderer.draw(model,active?dt:0,txt)
   requestAnimationFrame(frame)
 }

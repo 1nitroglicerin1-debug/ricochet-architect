@@ -1,6 +1,7 @@
-import { languages } from './i18n.js'
-import { oval,rect,poly,grad,spark } from '../render/draw.js'
-import { CHAPTERS } from '../core/constants.mjs'
+import { projectile } from '../render/assets.js?v=5'
+import { languages } from './i18n.js?v=5'
+import { oval,rect,poly,grad,spark } from '../render/draw.js?v=5'
+import { CHAPTERS } from '../core/constants.mjs?v=5'
 
 const $=s=>document.querySelector(s)
 function el(tag,parent,text){
@@ -13,7 +14,12 @@ function el(tag,parent,text){
 function icon(node,key,assets,txt){
   node.width=node.height=128
   const c=node.getContext('2d'),img=assets.get('ui/'+key)
-  if(img){c.drawImage(img,0,0,128,128);return}
+  if(img){
+    const scale=128/Math.max(img.width,img.height)
+    const w=img.width*scale,h=img.height*scale
+    c.drawImage(img,(128-w)/2,(128-h)/2,w,h)
+    return
+  }
   c.scale(2,2);c.translate(32,32);c.lineJoin='round';c.lineCap='round'
   const ink='#19263d', gold=grad(c,-24,49,['#fff890','#ffcb24','#f17e0a'])
   const pearl=grad(c,-22,46,['white','#ffe689','#fca321'])
@@ -41,7 +47,7 @@ function icon(node,key,assets,txt){
     poly(c,[-4,8,-9,-5,0,-1,9,-5,4,8],null,'#a04c14',3)
     oval(c,-7,-13,6,4,'#ffffffcd',null,0,-.55)
     for(const s of [-1,1])poly(c,[s*24,-16,s*28,-19],null,'#fff8ab',4)
-  } else if(key==='orb_icon' || key==='btn_super'){
+  } else if(key.startsWith('orb_icon') || key==='btn_super'){
     const power=key==='btn_super'
     const g=c.createRadialGradient(-9,-12,1,1,0,26)
     g.addColorStop(0,'#fff');g.addColorStop(.4,power?'#ffc8fb':'#ffe66e')
@@ -91,7 +97,7 @@ export class Hud {
     $('#level').textContent=txt.level+' '+s.id
     $('#balls').title=txt.balls
     $('#balls b').textContent=s.balls
-    icon($('#balls canvas'),'orb_icon',this.assets,txt)
+    icon($('#balls canvas'),projectile(s.chapterId),this.assets,txt)
     $('#fifo').replaceChildren(); $('#fifo').title=txt.fifo
     for(let i=0;i<s.fifoLimit;i++)el('i',$('#fifo')).className=i<s.prisms.length?'full':''
     const stars=Math.max(1,3-Math.max(0,s.maxBalls-s.balls-s.par))
@@ -124,6 +130,11 @@ export class Hud {
     const button=(key,name=txt[key],parent=panel,value)=>{
       const b=el('button',parent,name)
       if(parent===panel)b.id=key
+      if((key==='resume' || key==='next') && this.assets.get('ui/ad_badge')){
+        const play=el('canvas',b)
+        icon(play,'ad_badge',this.assets,txt)
+        b.prepend(play)
+      }
       b.onclick=()=>this.action(key,value)
       return b
     }

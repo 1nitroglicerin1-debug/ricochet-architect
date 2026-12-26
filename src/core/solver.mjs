@@ -1,5 +1,5 @@
-import { MIN_ANGLE, MAX_ANGLE, STEP, RAD } from './constants.mjs'
-import { simulateShot } from './sim.mjs'
+import { MIN_ANGLE, MAX_ANGLE, STEP, RAD } from './constants.mjs?v=5'
+import { simulateShot } from './sim.mjs?v=5'
 
 const ids = list => list.map(i => i.id).join(',')
 export const stateKey = s => [s.items,s.tiles,s.prisms].map(ids).join('|')

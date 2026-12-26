@@ -4,7 +4,8 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { initialState, simulateShot, exposedFaces } from '../src/core/sim.mjs'
 import { MAX_BOUNCES, EPS, RAD, cannonX, cannonY } from '../src/core/constants.mjs'
 import { parse, levels } from '../src/core/levels.mjs'
-import { manifest, assetVersion } from '../src/render/assets.js'
+import { Effects } from '../src/render/effects.js'
+import { manifest, assetVersion, projectile } from '../src/render/assets.js'
 
 const state = layout => initialState({...parse(layout), fifoLimit:2,maxBalls:8})
 const run = (layout,angle=90,options) => simulateShot(state(layout),angle*RAD,options)
@@ -20,12 +21,13 @@ function blocked(shot){
 test('standalone pure core and exact asset whitelist',()=>{
   const root=new URL('../src/core/',import.meta.url)
   for(const name of readdirSync(root))assert.doesNotMatch(readFileSync(new URL(name,root),'utf8'),/\b(document|window|Canvas|Math\.random)\b/)
-  assert.equal(manifest.length,64)
-  assert.equal(new Set(manifest).size,64)
+  assert.equal(manifest.length,68)
+  assert.equal(new Set(manifest).size,68)
   assert.ok(manifest.every(s=>s.endsWith('.webp')))
   const index=new URL('../assets/manifest.json',import.meta.url)
   assert.deepEqual(JSON.parse(readFileSync(index,'utf8')),{version:assetVersion,files:manifest})
   for(const id of ['forest','lava','glacier','desert']){
+    assert.ok(manifest.includes('ui/'+projectile(id)+'.webp'))
     assert.ok(manifest.includes('bg/bg_'+id+'.webp'))
     assert.ok(manifest.includes('bg/bg_'+id+'_mobile.webp'))
   }
@@ -146,4 +148,30 @@ test('last shot resolves win before loss',()=>{
     const shot=simulateShot({...state(layout),balls:1},90*RAD)
     assert.equal(tags(shot).at(-1),end)
   }
+})
+
+test('chain VFX stay bounded, freeze on pause and return the camera to zero',()=>{
+  const fx=new Effects()
+  for(let n=0;n<40;n++){
+    fx.emit({type:'BOMB_EXPLODE',x:n,y:3})
+    fx.emit({type:'BLOCK_CRACK',x:n,y:2})
+  }
+  assert.equal(fx.blasts.length,3)
+  assert.equal(fx.sparks.length,48)
+  assert.equal(fx.blasts[0].puffs.length,12)
+  assert.equal(fx.blasts[0].rays.length,15)
+  near(Math.hypot(...fx.offset()),5)
+  fx.advance(1)
+  near(fx.blasts[0].age,.05)
+  const frozen=structuredClone(fx)
+  fx.advance(0)
+  assert.deepEqual(structuredClone(fx),frozen)
+  for(let i=0;i<3;i++)fx.advance(.05)
+  assert.deepEqual(fx.offset(),[0,0])
+  for(let i=0;i<14;i++)fx.advance(.05)
+  assert.deepEqual(fx.blasts,[])
+  assert.deepEqual(fx.sparks,[])
+  fx.emit({type:'BOMB_EXPLODE',x:3,y:3})
+  fx.clear()
+  assert.deepEqual(fx.offset(),[0,0])
 })

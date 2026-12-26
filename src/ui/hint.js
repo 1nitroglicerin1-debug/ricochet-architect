@@ -1,4 +1,4 @@
-import { search } from '../core/solver.mjs'
+import { search } from '../core/solver.mjs?v=5'
 
 export function requestAngle(state,superBall) {
   if(state.balls===state.maxBalls && !superBall)return Promise.resolve(state.hintAngle)
@@ -28,7 +28,7 @@ export function requestAngle(state,superBall) {
       slice()
     }
     try {
-      worker=new Worker(new URL('../workers/hint.worker.js',import.meta.url),{type:'module'})
+      worker=new Worker(new URL('../workers/hint.worker.js?v=5',import.meta.url),{type:'module'})
       worker.onmessage=e=>finish(e.data)
       worker.onerror=e=>{e.preventDefault();worker.terminate();fallback()}
       worker.postMessage({state,superBall,deadline:performance.timeOrigin+end})

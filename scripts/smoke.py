@@ -294,6 +294,11 @@ def smoke(browser, url, w, h, out):
     page.evaluate("window.dispatchEvent(new Event('blur'))")
     assert page.evaluate('counts.start===counts.stop')
     assert all(r.startswith(url) for r in requests)
+    version = json.loads((ROOT / 'assets/manifest.json').read_text())['version']
+    for request in requests:
+        resource = urlparse(request)
+        if resource.path.startswith(('/src/', '/assets/')) or resource.path == '/style.css':
+            assert resource.query == f'v={version}', request
     assert not errors, errors
     print(f'PASS {w}x{h} frame={first:.1f}ms SDK={sdk:.1f}ms initial={len(initial)}/{size}B '
           f'decoded={len(decoded)} errors=0 overflow=0 failed=0 404=0', flush=True)
@@ -328,8 +333,8 @@ def offline(browser, url):
 
 def main():
     out = Path(tempfile.gettempdir())
-    if out.name != 'astra_ra_tiles':
-        out = out / 'astra_ra_tiles'
+    if out.name != 'astra_ra_cartoon':
+        out = out / 'astra_ra_cartoon'
     out.mkdir(exist_ok=True)
     os.environ['TEMP'] = os.environ['TMP'] = str(out)
     server = ThreadingHTTPServer(('127.0.0.1', 0), partial(Server, directory=str(ROOT)))
@@ -340,8 +345,8 @@ def main():
             decoded = set()
             for w,h in [(360,640), (390,844), (1280,720), (1920,1080)]:
                 decoded.update(smoke(browser, f'http://127.0.0.1:{server.server_port}/', w,h,out))
-            assert decoded == FILES and len(decoded) == 64
-            print('PASS 64/64 WebP, portrait and landscape backgrounds')
+            assert decoded == FILES and len(decoded) == 68
+            print('PASS 68/68 WebP, portrait and landscape backgrounds')
             offline(browser, f'http://127.0.0.1:{server.server_port}/')
             browser.close()
     finally:

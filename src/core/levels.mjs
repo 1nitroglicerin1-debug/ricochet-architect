@@ -1,4 +1,4 @@
-import { CHAPTERS } from './constants.mjs'
+import { CHAPTERS } from './constants.mjs?v=5'
 
 const types = {
   w: 'wall', o: 'obsidian', f: 'fragile_block', e: 'energy_orb',

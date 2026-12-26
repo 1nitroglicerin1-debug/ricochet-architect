@@ -118,7 +118,7 @@ main[data-biome=desert] { --panel:#603c35; --accent:#ffdf91 }
 .framed aside::after {
   content:""; position:absolute; inset:-2px; pointer-events:none;
   border:var(--rail) solid transparent;
-  border-image:var(--frame) 54 round;
+  border-image:var(--frame) 92 round;
 }
 .framed #status { background:none; box-shadow:none; border:none; padding:.25em .32em .62em }
 .framed #chapter { color:var(--accent); letter-spacing:.025em }

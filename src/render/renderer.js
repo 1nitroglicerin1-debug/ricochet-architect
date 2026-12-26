@@ -1,12 +1,14 @@
-import { biomes } from '../themes/biomes.mjs'
-import { surface,prism,entity,cannon,badge,muzzle } from './art.js?v=4'
-import { oval,poly,glow,spark,seedRandom } from './draw.js'
-import { scenery } from './scenery.js'
-import { WIDTH,HEIGHT,cannonX,cannonY } from '../core/constants.mjs'
+import { Effects } from './effects.js?v=5'
+import { projectile } from './assets.js?v=5'
+import { biomes } from '../themes/biomes.mjs?v=5'
+import { surface,prism,entity,cannon,badge,muzzle } from './art.js?v=5'
+import { oval,poly,glow,spark } from './draw.js?v=5'
+import { scenery } from './scenery.js?v=5'
+import { WIDTH,HEIGHT,cannonX,cannonY } from '../core/constants.mjs?v=5'
 
 const hue=(p,m)=>m===1?p.beam:m===2?'#29f1f0':m===3?'#fb75ff':'#fff352'
 
-function beam(c,p,shot,mode,distance,time,unit,txt,start) {
+function beam(c,p,shot,mode,distance,time,unit,txt,start,orb) {
   c.save()
   const guide=mode==='hint', flying=mode==='flight'
   if(guide)c.globalAlpha=.68+.25*Math.sin(time*5)
@@ -28,7 +30,8 @@ function beam(c,p,shot,mode,distance,time,unit,txt,start) {
     c.setLineDash([])
     if(f<1 || s===shot.segments.at(-1)) {
       glow(c,x,y,.51,color+'c4')
-      oval(c,x,y,.112,.112,'white',color,.039)
+      if(flying && orb)c.drawImage(orb,x-.205,y-.205,.41,.41)
+      else oval(c,x,y,.112,.112,'white',color,.039)
     }
   }
   c.restore()
@@ -59,7 +62,7 @@ function tutorial(c,angle,time) {
 
 export class Renderer {
   cache=document.createElement('canvas')
-  particles=[]
+  effects=new Effects()
   time=0
   constructor(canvas,scene,assets) {
     this.canvas=canvas; this.scene=scene; this.assets=assets
@@ -84,15 +87,6 @@ export class Renderer {
     return {x:x+WIDTH/2-cannonX,y:cannonY-HEIGHT/2-y}
   }
   invalidate(){this.tiles=null;this.bg=null}
-  burst(e) {
-    const rnd=seedRandom(Math.floor(e.x*233+e.y*16))
-    const color=({BOMB_EXPLODE:'#ff873d',BLOCK_CRACK:'#fcbd67',MOB_HIT:'#ff647f',PRISM_PLACED:'#46ffdf',BOUNCE:'#fff87d',SHIELD_BLOCK:'#7adcff',ORB_BOOST:'#fff079',PORTAL_JUMP:'#daa2ff'})[e.type]
-    if(!color)return
-    for(let i=0;i<(e.type==='BOMB_EXPLODE'?36:14);i++){
-      const a=rnd()*Math.PI*2,v=(1+rnd()*3)*(e.type==='BOMB_EXPLODE'?1.7:1)
-      this.particles.push({x:e.x,y:e.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:.2+rnd()*.29,color:i%3?color:'#fff'})
-    }
-  }
   draw(model,dt,txt) {
     if(!this.unit)return
     this.time+=dt
@@ -111,8 +105,12 @@ export class Renderer {
       surface(layer,state,p,assets)
       this.tiles=state.tiles
     }
-    c.clearRect(0,0,canvas.width,canvas.height); c.drawImage(cache,0,0)
-    c.save();c.setTransform(u,0,0,u,(canvas.width-WIDTH*u)/2,(canvas.height-HEIGHT*u)/2)
+    c.clearRect(0,0,canvas.width,canvas.height)
+    const [dx,dy]=this.effects.offset()
+    c.save()
+    c.translate(Math.round(dx*dpr),Math.round(dy*dpr))
+    c.drawImage(cache,0,0)
+    c.transform(u,0,0,u,(canvas.width-WIDTH*u)/2,(canvas.height-HEIGHT*u)/2)
     c.lineJoin='round'; c.lineCap='round'
     const preview=aim || hint || guide
     for(const i of state.items){
@@ -121,24 +119,20 @@ export class Renderer {
     }
     for(const item of state.prisms)prism(c,item,false,item.id===preview?.previewEvictPrismId,time)
     const kick=flight?Math.max(0,.16-flight.distance*.085):0
-    const start=(assets.get('cannons/barrel_'+id)?muzzle:.915)-kick
+    const start=(assets.get('cannons/barrel_'+id)?muzzle(id):.915)-kick
     if(model.mouseHeld){
       const color=aim?'#ffec93':'#ff8473'
       oval(c,cannonX,cannonY,.65,.65,null,'#251d20ac',.09)
       oval(c,cannonX,cannonY,.65,.65,null,color,.045)
     }
     cannon(c,id,p,assets,angle,kick,superBall)
-    if(flight)beam(c,p,flight.shot,'flight',flight.distance,time,unit,txt,start)
+    if(flight)beam(c,p,flight.shot,'flight',flight.distance,time,unit,txt,start,assets.get('ui/'+projectile(id)))
     else {
       if(hint)beam(c,p,hint,'hint',Infinity,time,unit,txt,start)
       if(aim || guide)beam(c,p,aim || guide,'preview',Infinity,time,unit,txt,start)
     }
     if(guide)tutorial(c,angle,time)
-    for(const i of this.particles){
-      i.life-=dt;i.x+=dt*i.vx;i.y+=dt*i.vy;i.vy+=dt*6
-      spark(c,i.x,i.y,Math.max(0,i.life*.24),i.color)
-    }
-    this.particles=this.particles.filter(i=>i.life>0)
+    this.effects.draw(c)
     c.restore()
     if(!canvas.dataset.painted)canvas.dataset.painted=String(performance.now())
   }

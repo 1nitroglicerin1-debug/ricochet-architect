@@ -1,8 +1,10 @@
-import { CHAPTERS } from '../core/constants.mjs'
+import { CHAPTERS } from '../core/constants.mjs?v=5'
 
-const ui=['btn_undo','btn_hint','btn_super','btn_restart','btn_pause','star_full','star_empty','ad_badge','orb_icon'].map(k=>'ui/'+k)
+const ui=['btn_undo','btn_hint','btn_super','btn_restart','btn_pause','star_full','star_empty','ad_badge'].map(k=>'ui/'+k)
 const objects=['bomb','fragile_block','energy_orb','portal_a','portal_b','ice_mirror']
+export const projectile=id=>id==='desert'?'orb_icon':'orb_icon_'+id
 const chapter=id=>[
+  'ui/'+projectile(id),...(id==='lava'?['tiles/lava_wall_alt']:[]),
   'frames/frame_'+id,'cannons/barrel_'+id,'cannons/base_'+id,
   ...[1,2,3].map(n=>'mobs/'+id+'_'+n),
   ...['floor_a','floor_b','wall','wedge'].map(k=>'tiles/'+id+'_'+k)
@@ -12,7 +14,7 @@ export const manifest=[
   ...CHAPTERS.flatMap(id=>[...chapter(id),'bg/bg_'+id,'bg/bg_'+id+'_mobile'])
 ].map(key=>key+'.webp')
 
-export const assetVersion=4
+export const assetVersion=5
 const root = new URL('../../assets/',import.meta.url)
 async function readManifest() {
   try {
@@ -53,11 +55,11 @@ export class AssetManager {
 }
 
 export function nineSlice(ctx,img,id) {
-  // Match the inner edge of each 256px frame to the board. Tile the rails
+  // Match the inner edge of each 384px frame to the board. Tile the rails
   // between square corners, snapping shared boundaries to device pixels.
   const {a:scale,e:x,f:y}=ctx.getTransform()
-  const edge={forest:37,lava:42,glacier:30,desert:38}[id]
-  const pad=.3*scale, cut=54, corner=Math.round(pad*cut/edge)
+  const edge={forest:67,lava:64,glacier:52,desert:62}[id]
+  const pad=.3*scale, cut=92, corner=Math.round(pad*cut/edge)
   function slices(start,length){
     const lo=Math.round(start-pad),hi=Math.round(start+length*scale+pad)
     const span=hi-lo-2*corner, mid=img.width-2*cut

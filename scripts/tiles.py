@@ -3,25 +3,31 @@ import argparse
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter
 
 OUTPUT = Path(__file__).resolve().parents[1] / 'assets' / 'tiles'
 BIOMES = ('forest', 'lava', 'glacier', 'desert')
 KINDS = ('floor_a', 'floor_b', 'wall', 'wedge')
-SIZE = 320
+SIZE = 160
 
 
 def cut_wedge(image):
-    # All four sources have the same TL diagonal. Replace JPEG ringing with
-    # interior samples before filtering the premultiplied edge down to size.
-    pixels = np.array(image)
-    n = image.width
-    y, x = np.indices((n, n), dtype=np.int32)
-    inside = n - 1 - x - y
-    edge = (inside >= 0) & (inside < 6)
-    pixels[edge] = pixels[np.maximum(y[edge] - 6, 0), np.maximum(x[edge] - 6, 0)]
-    tile = Image.fromarray(pixels)
-    tile.putalpha(Image.fromarray(np.where(inside > 0, 255, np.where(inside == 0, 128, 0)).astype('uint8')))
+    # Only the lower right corner is background. Keep pale stones on the TL side.
+    n = 1024
+    rgb = np.asarray(image.resize((n, n), Image.Resampling.LANCZOS), dtype=np.float32)
+    bg = rgb[-1, -1]
+    distance = np.linalg.norm(rgb - bg, axis=2)
+    mask = Image.fromarray(np.uint8(distance < 29)).copy()
+    ImageDraw.floodfill(mask, (n-1, n-1), 2)
+    outside = np.asarray(mask) == 2
+    border = Image.fromarray(np.uint8(outside)*255).filter(ImageFilter.MaxFilter(5))
+    alpha = np.where(np.asarray(border) > 0, np.clip((distance-29)/106, 0, 1), 1)
+    y, x = np.ogrid[:n, :n]
+    alpha[outside | (x+y >= n)] = 0
+    # Remove the white matte before resampling the premultiplied edge.
+    rgb = bg + (rgb-bg)/np.maximum(.05, alpha[:, :, None])
+    tile = Image.fromarray(np.uint8(np.clip(rgb, 0, 255)))
+    tile.putalpha(Image.fromarray(np.uint8(alpha*255)))
     return tile
 
 
@@ -39,7 +45,9 @@ def main():
         if kind == 'wedge':
             tile = cut_wedge(tile)
         tile = tile.resize((SIZE, SIZE), Image.Resampling.LANCZOS)
-        tile.save(OUTPUT / name, quality=91, method=6)
+        if kind == 'wedge':
+            tile.putalpha(tile.getchannel('A').point(lambda v: 0 if v < 6 else 255 if v > 249 else v))
+        tile.save(OUTPUT / name, quality=85, method=6)
 
 
 if __name__ == '__main__':
