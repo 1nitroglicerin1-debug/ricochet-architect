@@ -1,10 +1,10 @@
-import { cannonY, RAD, MIN_ANGLE, MAX_ANGLE } from './core/constants.mjs'
+import { RAD, MIN_ANGLE, MAX_ANGLE } from './core/constants.mjs'
 import { levels } from './core/levels.mjs'
 import { initialState, simulateShot } from './core/sim.mjs'
 import { Platform, readSave, writeSave } from './sdk/yandex.js'
 import { Sound } from './audio/sound.js'
 import { AssetManager } from './render/assets.js?v=2'
-import { Renderer } from './render/renderer.js?v=2'
+import { Renderer } from './render/renderer.js?v=3'
 import { Hud } from './ui/hud.js?v=2'
 import { translate, languages } from './ui/i18n.js'
 import { requestAngle } from './ui/hint.js'
@@ -18,6 +18,7 @@ let lang=save.language ?? 'ru', txt=translate(lang), last=0
 let drag=null, away=false, advertising=false, previousMenu=null
 const model={
   mode:null, busy:false, superBall:false,
+  get mouseHeld(){return drag?.mouse},
   get canUndo(){return history.length>0},
   get locked(){return !!(drag || this.busy || this.flight)}
 }
@@ -163,27 +164,42 @@ function play(dt){
   guide();refresh()
 }
 
-function below(e){
-  const b=canvas.getBoundingClientRect()
-  return e.clientY>b.top+b.height/2+(cannonY-5)*renderer.unit
-}
 canvas.addEventListener('pointerdown',e=>{
-  if(model.locked || model.mode || e.button!==0 || !e.isPrimary || below(e))return
-  sound.unlock()
+  if(model.locked || model.mode || e.button!==0 || !e.isPrimary)return
+  const mouse=e.pointerType==='mouse'
+  if(!mouse && renderer.fromCannon(e.clientX,e.clientY).y<0)return
   canvas.setPointerCapture(e.pointerId)
-  drag={id:e.pointerId,x:e.clientX,y:e.clientY,angle:model.angle}
-  guide();refresh()
+  drag={id:e.pointerId,mouse,x:e.clientX,y:e.clientY,angle:model.angle}
+  guide()
+  if(mouse)aim(e)
+  refresh()
+  sound.unlock()
 })
+function preview(angle){
+  const next=Math.min(MAX_ANGLE*RAD,Math.max(MIN_ANGLE*RAD,angle))
+  if(model.aim && model.angle===next)return
+  model.angle=next
+  model.aim=simulateShot(model.state,next,{superBall:model.superBall})
+  canvas.dataset.aim='true'
+}
 function aim(e){
   if(e.pointerId!==drag?.id)return
-  const x=e.clientX-drag.x, y=drag.y-e.clientY
-  if(below(e) || Math.hypot(x,y)<18 || y<=0) {
-    model.aim=null;model.angle=drag.angle
+  const offset=renderer.fromCannon(e.clientX,e.clientY)
+  if(drag.mouse){
+    // Keep fine adjustments until the cursor actually moves, including on release.
+    if(drag.lastX===e.clientX && drag.lastY===e.clientY)return
+    drag.lastX=e.clientX
+    drag.lastY=e.clientY
+    const {x,y}=offset
+    if(y>=0 && Math.hypot(x,y)>.32)return preview(Math.atan2(y,x))
+    // At the pivot the angle is undefined. Keep the barrel steady until re-entry.
   } else {
-    model.angle=Math.min(MAX_ANGLE*RAD,Math.max(MIN_ANGLE*RAD,Math.atan2(y,x)))
-    model.aim=simulateShot(model.state,model.angle,{superBall:model.superBall})
+    const x=e.clientX-drag.x, y=drag.y-e.clientY
+    if(offset.y>=0 && y>0 && Math.hypot(x,y)>=18)return preview(Math.atan2(y,x))
+    model.angle=drag.angle
   }
-  canvas.dataset.aim=!!model.aim
+  model.aim=null
+  canvas.dataset.aim='false'
 }
 function cancel(){
   if(!drag)return
@@ -204,7 +220,13 @@ for(const type of ['pointercancel','lostpointercapture'])canvas.addEventListener
 })
 document.addEventListener('contextmenu',e=>e.preventDefault())
 document.addEventListener('keydown',e=>{
-  if(e.repeat || e.altKey || e.ctrlKey || e.metaKey)return
+  if(e.altKey || e.ctrlKey || e.metaKey)return
+  if(drag?.mouse && model.aim && (e.code==='ArrowLeft' || e.code==='ArrowRight')){
+    e.preventDefault()
+    preview(model.angle+(e.code==='ArrowLeft' ? .1 : -.1)*RAD)
+    return
+  }
+  if(e.repeat)return
   if(e.code==='Escape' || e.code==='Space'){
     e.preventDefault()
     if(drag){cancel();return}

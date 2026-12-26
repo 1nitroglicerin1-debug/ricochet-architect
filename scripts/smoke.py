@@ -34,6 +34,8 @@ window.YaGames={init:async()=>({
 
 
 class Server(SimpleHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'
+
     def log_message(self, *args):
         pass
 
@@ -43,6 +45,7 @@ class Server(SimpleHTTPRequestHandler):
         time.sleep(1.5)
         self.send_response(200)
         self.send_header('Content-type', 'text/javascript')
+        self.send_header('Content-Length', str(len(MOCK)))
         self.end_headers()
         self.wfile.write(MOCK)
 
@@ -77,6 +80,10 @@ def smoke(browser, url, w, h, out):
       const draw = CanvasRenderingContext2D.prototype.drawImage
       CanvasRenderingContext2D.prototype.drawImage = function(img,...args){
         draw.call(this,img,...args)
+        if(this.canvas.id==='arena' && img.src?.includes('/cannons/barrel_')){
+          const {a,b}=this.getTransform()
+          window.barrelAngle=90-Math.atan2(b,a)*180/Math.PI
+        }
         if(this.canvas.id==='scene' && img.src)window.background = new URL(img.src).pathname
       }
     """)
@@ -137,7 +144,9 @@ def smoke(browser, url, w, h, out):
     layout()
     box = board.bounding_box()
     x, y = box['x']+box['width']*.45, box['y']+box['height']*.68
-    session = ctx.new_cdp_session(page)
+    session = ctx.new_cdp_session(page) if mobile else None
+    cx = box['x'] + box['width']/2
+    cy = box['y'] + box['height']*9.67/10.64
 
     def pointer(kind, a=x, b=y):
         if mobile:
@@ -152,7 +161,8 @@ def smoke(browser, url, w, h, out):
 
     def gesture(cancel=None):
         angle = math.radians(63)
-        a, b = x + 172*math.cos(angle), y - 172*math.sin(angle)
+        ox, oy = (x, y) if mobile else (cx, cy)
+        a, b = ox + 172*math.cos(angle), oy - 172*math.sin(angle)
         pointer('Start')
         pointer('Move', a, b)
         wait('aim', 'true')
@@ -164,7 +174,53 @@ def smoke(browser, url, w, h, out):
         pointer('End', a, b)
         wait('flight', 'false')
 
-    gesture('start')
+    if mobile:
+        gesture('start')
+    else:
+        def check_angle(degrees, tolerance=.2):
+            page.wait_for_function('([d,t])=>Math.abs(window.barrelAngle-d)<t',
+                                   arg=[degrees, tolerance])
+
+        # Press without moving. Cross the original press point in both directions.
+        pointer('Start', cx, cy-200)
+        wait('aim', 'true')
+        check_angle(90)
+        pointer('Move', cx+1, cy-199)
+        check_angle(89.71)
+        pointer('Move', cx-100, cy-100)
+        check_angle(135)
+        pointer('Move', cx, cy)
+        wait('aim', 'false')
+        pointer('Move', cx+box['width'], cy-10)
+        check_angle(12)
+        pointer('Move', cx-box['width'], cy-10)
+        check_angle(168)
+        pointer('Move', cx, cy-200)
+        check_angle(90)
+        page.keyboard.press('ArrowLeft')
+        check_angle(90.1, .05)
+        page.keyboard.press('Escape')
+        page.mouse.up()
+        wait('aim', 'false')
+        wait('balls', 4)
+        pointer('Start', cx, cy+5)
+        pointer('Move', cx+100, cy-100)
+        check_angle(45)
+        page.evaluate("window.dispatchEvent(new Event('blur'))")
+        page.mouse.up()
+        page.evaluate("window.dispatchEvent(new Event('focus'))")
+        wait('aim', 'false')
+        wait('balls', 4)
+        pointer('Start', cx, cy-200)
+        page.keyboard.press('ArrowRight')
+        check_angle(89.9, .05)
+        page.mouse.up()
+        wait('flight', 'true')
+        check_angle(89.9, .05)
+        wait('flight', 'false')
+        wait('balls', 3)
+        click('undo')
+        wait('balls', 4)
     gesture('bottom')
     wait('balls', 4)
     gesture()

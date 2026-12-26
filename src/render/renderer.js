@@ -2,7 +2,7 @@ import { biomes } from '../themes/biomes.mjs'
 import { surface,prism,entity,cannon,badge,muzzle } from './art.js?v=2'
 import { oval,poly,glow,spark,seedRandom } from './draw.js'
 import { scenery } from './scenery.js'
-import { cannonX,cannonY } from '../core/constants.mjs'
+import { WIDTH,HEIGHT,cannonX,cannonY } from '../core/constants.mjs'
 
 const hue=(p,m)=>m===1?p.beam:m===2?'#29f1f0':m===3?'#fb75ff':'#fff352'
 
@@ -76,6 +76,13 @@ export class Renderer {
     this.unit=Math.min(w/7.64,h/10.64)
     this.invalidate()
   }
+  // Invert the board transform, including fractional CSS sizes and display scaling.
+  fromCannon(clientX,clientY){
+    const {canvas,unit,dpr}=this, b=canvas.getBoundingClientRect()
+    const x=((clientX-b.left)/b.width-.5)*canvas.width/(unit*dpr)
+    const y=((clientY-b.top)/b.height-.5)*canvas.height/(unit*dpr)
+    return {x:x+WIDTH/2-cannonX,y:cannonY-HEIGHT/2-y}
+  }
   invalidate(){this.tiles=null;this.bg=null}
   burst(e) {
     const rnd=seedRandom(Math.floor(e.x*233+e.y*16))
@@ -100,12 +107,12 @@ export class Renderer {
     if(this.tiles!==state.tiles){
       cache.width=canvas.width;cache.height=canvas.height
       const layer=cache.getContext('2d')
-      layer.setTransform(u,0,0,u,canvas.width/2-3.5*u,canvas.height/2-5*u)
+      layer.setTransform(u,0,0,u,(canvas.width-WIDTH*u)/2,(canvas.height-HEIGHT*u)/2)
       surface(layer,state,p,assets)
       this.tiles=state.tiles
     }
     c.clearRect(0,0,canvas.width,canvas.height); c.drawImage(cache,0,0)
-    c.save();c.setTransform(u,0,0,u,canvas.width/2-3.5*u,canvas.height/2-5*u)
+    c.save();c.setTransform(u,0,0,u,(canvas.width-WIDTH*u)/2,(canvas.height-HEIGHT*u)/2)
     c.lineJoin='round'; c.lineCap='round'
     const preview=aim || hint || guide
     for(const i of state.items){
@@ -115,6 +122,11 @@ export class Renderer {
     for(const item of state.prisms)prism(c,item,false,item.id===preview?.previewEvictPrismId,time)
     const kick=flight?Math.max(0,.16-flight.distance*.085):0
     const start=(assets.get('cannons/barrel_'+id)?muzzle:.915)-kick
+    if(model.mouseHeld){
+      const color=aim?'#ffec93':'#ff8473'
+      oval(c,cannonX,cannonY,.65,.65,null,'#251d20ac',.09)
+      oval(c,cannonX,cannonY,.65,.65,null,color,.045)
+    }
     cannon(c,id,p,assets,angle,kick,superBall)
     if(flight)beam(c,p,flight.shot,'flight',flight.distance,time,unit,txt,start)
     else {
