@@ -102,3 +102,41 @@ button.sprite:active:enabled { transform:scale(.94) }
 @media (max-height:520px) and (min-aspect-ratio:11/10) {
   #actions .sprite>canvas { width:3.8em; height:3.8em }
 }
+
+/* Use the arena rails on both HUD panels once the biome has loaded. */
+main[data-biome=forest] { --panel:#234c42; --accent:#ffdc91 }
+main[data-biome=lava] { --panel:#502c34; --accent:#ffbf78 }
+main[data-biome=glacier] { --panel:#244775; --accent:#9eeaff }
+main[data-biome=desert] { --panel:#603c35; --accent:#ffdf91 }
+.framed aside {
+  --rail:1.04em;
+  position:relative; border-radius:.9em;
+  background:linear-gradient(var(--panel),#101a2a);
+  box-shadow:0 6px 12px #08080f78,inset 0 0 18px #090a16;
+  gap:.65em; padding:1.35em .8em;
+}
+.framed aside::after {
+  content:""; position:absolute; inset:-2px; pointer-events:none;
+  border:var(--rail) solid transparent;
+  border-image:var(--frame) 54 round;
+}
+.framed #status { background:none; box-shadow:none; border:none; padding:.25em .32em .62em }
+.framed #chapter { color:var(--accent); letter-spacing:.025em }
+.framed #pause { width:90%; border-top:1px solid #fff3; border-radius:0; padding-top:.7em }
+.framed #pause.sprite>canvas { width:3.3em; height:3.3em }
+.framed #actions { align-items:center }
+.framed #actions .sprite { width:100%; gap:.04em }
+.framed .sprite .tag { right:calc(50% - 3em) }
+@media (max-aspect-ratio:11/10) {
+  .framed aside { --rail:10px; padding:0 10px; gap:4px }
+  .framed #status { padding:0 .2em }
+  .framed #pause { border:0; padding:0; width:42px }
+  .framed #pause.sprite>canvas { width:40px; height:40px }
+  .framed #actions { height:72px }
+  .framed #actions .sprite { font-size:clamp(10px,3.05vw,14px); gap:0 }
+  .framed #actions .sprite>canvas { width:42px; height:42px }
+  .framed .sprite .tag { top:5px; right:max(0px,50% - 29px) }
+}
+@media (max-height:520px) and (min-aspect-ratio:11/10) {
+  .framed aside { gap:.28em; padding:1.1em .74em }
+}

@@ -81,6 +81,11 @@ export class Hud {
     const {state:s,mode,locked,superBall,canUndo}=model
     if(mode || lang!==document.documentElement.lang)$('#toast').hidden=true
     document.documentElement.lang=lang;document.title=txt.title
+    const frame=this.assets.get('frames/frame_'+s.chapterId)
+    const main=$('main')
+    main.dataset.biome=s.chapterId
+    main.classList.toggle('framed',!!frame)
+    if(frame)main.style.setProperty('--frame','url("'+frame.src+'")')
     $('#arena').setAttribute('aria-label',txt.title)
     $('#chapter').textContent=txt.chapter+' '+Math.ceil(s.id/8)+' · '+txt[s.chapterId]
     $('#level').textContent=txt.level+' '+s.id

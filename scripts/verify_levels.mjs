@@ -1,8 +1,34 @@
 import assert from 'node:assert/strict'
 import { levels } from '../src/core/levels.mjs'
-import { initialState, simulateShot, exposedFaces } from '../src/core/sim.mjs'
+import { initialState, simulateShot, exposedFaces, isMob } from '../src/core/sim.mjs'
 import { solve } from '../src/core/solver.mjs'
-import { RAD, CHAPTERS } from '../src/core/constants.mjs'
+import { RAD, CHAPTERS, MIN_ANGLE, MAX_ANGLE, BLAST } from '../src/core/constants.mjs'
+
+// Give the player every reflection, all orbs and a clear board. A miss in
+// this relaxed model rules out a shortcut even after blocks have been broken.
+// Count physical bounces before contact, independently of the damage multiplier.
+function requiredBounces(start) {
+  const tiles=start.tiles.filter(t=>t.type!=='fragile_block')
+  const prisms=exposedFaces(tiles)
+  const bombs=start.items.filter(i=>i.type==='bomb')
+  const items=start.items.filter(i=>!isMob(i) && i.type!=='bomb')
+  let required=0
+  for(const mob of start.items.filter(isMob)){
+    const probe={...start,tiles,prisms,items:[...items,mob]}
+    let shortest=Infinity
+    for(let k=MIN_ANGLE*10;k<=MAX_ANGLE*10;k++){
+      let bounces=0
+      for(const event of simulateShot(probe,k/10*RAD).events){
+        if(event.type==='BOUNCE')bounces++
+        if(event.type==='MOB_HIT')shortest=Math.min(shortest,bounces)
+      }
+    }
+    assert.ok(shortest>0,'direct kill '+start.id+' at '+mob.id)
+    if(bombs.some(b=>Math.hypot(mob.x-b.x,mob.y-b.y)<=BLAST))continue
+    required=Math.max(required,shortest)
+  }
+  return required
+}
 
 assert.equal(levels.length,32)
 let min = Infinity, max = 0, allMax = 0
@@ -23,12 +49,17 @@ for (const l of levels) {
   const start = initialState(l), path = solve(start)
   assert.equal(path?.length,l.par,'par '+id)
   assert.equal(path[0].angle,l.hintAngle,'hint '+id)
-  let state=start
+  let state=start, longest=0
   for (const step of path) {
     assert.ok(step.width>=4)
     min=Math.min(min,step.width)
     const result=simulateShot(state,step.angle*RAD)
     assert.ok(!result.cornerGrazing)
+    let bounces=0
+    for(const event of result.events){
+      if(event.type==='BOUNCE')bounces++
+      if(event.type==='MOB_HIT' && !event.blast)longest=Math.max(longest,bounces)
+    }
     for (let k=step.minAngle*10; k<=step.maxAngle*10; k++) {
       const probe = simulateShot(state,k/10*RAD)
       assert.ok(!probe.cornerGrazing)
@@ -37,6 +68,11 @@ for (const l of levels) {
     state=result.nextState
   }
   assert.equal(state.status,'win')
+  if(id>8){
+    const required=requiredBounces(start)
+    assert.ok(required>=2 && required<=longest && longest<=3,'ricochets '+id)
+    if(id===16)assert.equal(required,3)
+  }
   let wins=0, seed=0x65fe02+id
   for(let j=0;j<300;j++) {
     let s=start
@@ -46,11 +82,11 @@ for (const l of levels) {
     }
     if(s.status==='win') wins++
   }
-  console.log(id, 'par',l.par,'window',Math.min(...path.map(s=>s.width)), 'random',wins+'/300')
+  console.log(id, 'par',l.par, 'bounces',longest,'window',Math.min(...path.map(s=>s.width)), 'random',wins+'/300')
   allMax=Math.max(allMax,wins)
   if(id>2) {
     max=Math.max(max,wins)
     assert.ok(wins<15,'random '+id)
   }
 }
-console.log('PASS 32/32, min',min,'max random 3–32',max+'/300, overall',allMax+'/300')
+console.log('PASS 32/32, corner-grazing=0, min',min,'max random 3–32',max+'/300, overall',allMax+'/300')

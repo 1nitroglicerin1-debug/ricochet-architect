@@ -1,5 +1,5 @@
 import { oval,rect,poly,grad,glow,seedRandom,spark } from './draw.js'
-import { nineSlice } from './assets.js?v=2'
+import { nineSlice } from './assets.js?v=4'
 import { exposedFaces } from '../core/sim.mjs'
 import { cannonX,cannonY } from '../core/constants.mjs'
 
@@ -82,11 +82,23 @@ export function surface(c,state,p,assets) {
   const border=assets.get('frames/frame_'+id)
   if(border)nineSlice(c,border,id)
   else frame(c,p)
-  c.fillStyle='#113139'; c.fillRect(0,0,7,10)
-  for(let y=0;y<10;y++) for(let x=0;x<7;x++){
-    const i=(x+y)%2, img=assets.get('tiles/'+id+'_floor_'+(i?'b':'a'))
-    if(img) { c.drawImage(img,x,y,1,1); continue }
-    rect(c,x,y,1,1,.04,p.floor[i],'#05162636',.014)
+  c.fillStyle=p.floor[0]; c.fillRect(0,0,7,10)
+  const floors=['a','b'].map(k=>assets.get('tiles/'+id+'_floor_'+k))
+  if(floors.every(Boolean)){
+    // Each texture contains several stones. Keep their scale independent
+    // of the collision grid and snap the joins to the cached bitmap.
+    c.save()
+    const {a:u,e:ox,f:oy}=c.getTransform()
+    c.resetTransform()
+    c.globalAlpha={forest:.48,lava:.36,glacier:.4,desert:.55}[id]
+    for(let row=0;row<3;row++)for(let col=0;col<2;col++){
+      const x=Math.round(ox+col*3.5*u), y=Math.round(oy+row*10*u/3)
+      const w=Math.round(ox+(col+1)*3.5*u)-x, h=Math.round(oy+(row+1)*10*u/3)-y
+      c.drawImage(floors[(row+col)%2],x,y,w,h)
+    }
+    c.restore()
+  } else for(let y=0;y<10;y++) for(let x=0;x<7;x++){
+    rect(c,x,y,1,1,0,p.floor[(x+y)%2])
     for(let j=0;j<6;j++) {
       const a=x+.1+.76*rnd(),b=y+.12+.76*rnd()
       oval(c,a,b,.012+.03*rnd(),.015,j%2?'#ffffff08':'#080c1a17')
@@ -97,12 +109,7 @@ export function surface(c,state,p,assets) {
     c.save(); c.translate(x,y); c.rotate(a*Math.PI/2)
     c.fillStyle=grad(c,0,h,['#02111b99','#07192800']); c.fillRect(0,0,w,h); c.restore()
   }
-  // Keep the playable faces distinct from the patterned floor.
-  if(assets.get('tiles/'+id+'_floor_a')){
-    c.fillStyle='#06132229'
-    c.fillRect(0,0,7,10)
-  }
-  const shadowBlur=.105*c.getTransform().a
+  const u=c.getTransform().a
   for(const t of state.tiles){
     const key=t.type==='obsidian'?'tiles/obsidian_wall':t.type==='fragile_block'?'objects/fragile_block':'tiles/'+id+'_'+t.type
     c.save(); c.translate(t.x+.5,t.y+.5)
@@ -110,9 +117,20 @@ export function surface(c,state,p,assets) {
     c.translate(-.5,-.5)
     const img=assets.get(key)
     if(img){
-      c.shadowColor='#030410c0'
-      c.shadowBlur=shadowBlur
-      c.drawImage(img,0,0,1,1)
+      c.shadowColor='#040815dc'
+      c.shadowBlur=.12*u
+      c.shadowOffsetY=.065*u
+      if(t.type==='wall' || t.type==='wedge'){
+        // Bevel follows the actual reflective face, including the hypotenuse.
+        const path=t.orientation?[0,0,1,0,0,1]:[0,0,1,0,1,1,0,1]
+        poly(c,path,ink,'#10121c',.075)
+        c.shadowColor='transparent'
+        c.drawImage(img,0,0,1,1)
+        c.clip()
+        c.strokeStyle=grad(c,0,1,[p.frame[0],'#fff4bfaa',p.frame[2]])
+        c.lineWidth=.085
+        c.stroke()
+      } else c.drawImage(img,0,0,1,1)
     }
     else rock(c,t,p,rnd,id)
     c.restore()
@@ -123,7 +141,12 @@ export function surface(c,state,p,assets) {
     if(img){
       // The horizontal bar occupies 88% of the square, including on diagonals.
       const size=f.length/.88
+      c.shadowColor='#36ddff'
+      c.shadowBlur=.09*u
       c.drawImage(img,-size/2,-size/2,size,size)
+      const half=f.length*.42
+      poly(c,[-half,-.033,half,-.033],null,'#b3ffff',.036)
+      spark(c,-half*.64,-.035,.068,'white')
     }
     else {
       rect(c,-f.length*.48,-.093,f.length*.96,.186,.06,grad(c,-.1,.2,['#edffff','#43f4ff','#3689ff']),ink,.027)
@@ -147,25 +170,29 @@ export function prism(c,item,ghost,evict,time) {
   c.restore()
 }
 
-const barrelSize=1.55, pivot=.68
-// The bore center is 12% down the padded artwork.
-export const muzzle=barrelSize*(pivot-.12)
+// The lava and glacier barrels have narrower artwork inside the same padding.
+const barrelHeight=1.51, pivot=.70
+const barrelWidths={forest:1.55,lava:1.8,glacier:1.8,desert:1.55}
+export const muzzle=barrelHeight*(pivot-.125)
 export function cannon(c,id,p,assets,angle,kick,superBall) {
   c.save(); c.translate(cannonX,cannonY)
   const [hi,mid,lo]=superBall?['#ffebff','#c979ff','#631abf']:p.gun
   const base=assets.get('cannons/base_'+id),barrel=assets.get('cannons/barrel_'+id)
-  oval(c,0,.37,.59,.22,'#00000066')
+  glow(c,0,.05,.79,'#02091ae6')
+  oval(c,0,0,.59,.59,ink,superBall?'#efaaff':p.frame[0],.028)
   if(!base){
     rect(c,-.69,.13,1.38,.35,.13,grad(c,.13,.35,[mid,lo]),ink,.06)
     oval(c,0,.06,.612,.386,lo,ink,.064)
     oval(c,0,-.025,.61,.35,mid,hi,.045)
     oval(c,0,-.044,.48,.26,'#49272e',ink,.037)
     for(const x of [-.54,.54])oval(c,x,.32,.053,.053,hi)
-  } else c.drawImage(base,-.71,-.71,1.42,1.42)
+  } else c.drawImage(base,-.655,-.655,1.31,1.31)
   c.save(); c.rotate(Math.PI/2-angle); c.translate(0,kick)
   if(barrel){
-    c.drawImage(barrel,-barrelSize/2,-barrelSize*pivot,barrelSize,barrelSize)
-    if(superBall)glow(c,0,-muzzle,.52,'#e55effcc')
+    const width=barrelWidths[id]
+    c.drawImage(barrel,-width/2,-barrelHeight*pivot,width,barrelHeight)
+    glow(c,0,-muzzle,superBall?.52:.22,superBall?'#e55effcc':p.beam+'9c')
+    oval(c,0,-muzzle,.064,.035,'#fffada')
   }
   else {
     const metal=c.createLinearGradient(-.36,0,.36,0)
@@ -237,13 +264,15 @@ export function entity(c,i,id,assets,time,reaction,unit,txt) {
     if(img)c.drawImage(img,-.445,-.445,.89,.89)
     else slime(c,id,t)
     if(n>1){
-      const color=n===2?'#5cdeff':'#fa97ff'
-      oval(c,0,0,.45,.45,color+'1c',color,.034)
-      oval(c,-.26,-.34,.095,.03,'#ffffffdb',null,0,-.64)
-      rect(c,-.27,.18,.54,.32,.13,ink,color,.02)
-      c.font='900 .285px "Segoe UI", Arial, sans-serif'
+      const color=n===2?'#64eeff':'#ff9bfa'
+      const stroke=Math.max(.018,1/unit)
+      oval(c,0,0,.455,.455,null,'#111531aa',stroke*2)
+      oval(c,0,0,.455,.455,color+'0b',color,stroke)
+      oval(c,-.28,-.35,.082,.021,'#fff',null,0,-.67)
+      rect(c,-.245,.205,.49,.282,.1,'#11182a',color,stroke)
+      c.font='900 .26px "Segoe UI", Arial, sans-serif'
       c.textAlign='center'; c.textBaseline='middle'
-      c.fillStyle=color; c.fillText(txt.mult(n),0,.345)
+      c.fillStyle=color; c.fillText(txt.mult(n),0,.35)
     }
     if(reaction==='SHIELD_BLOCK'){
       spark(c,.3,-.4,.15+.07*Math.sin(time*10),'#fff')

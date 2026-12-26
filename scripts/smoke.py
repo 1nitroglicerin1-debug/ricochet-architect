@@ -258,7 +258,7 @@ def smoke(browser, url, w, h, out):
         assert page.evaluate('document.documentElement.lang') == lang
         layout()
     click('resume')
-    for n in [9, 17, 19, 25, 32, 1]:
+    for n in [9, 10, 12, 16, 17, 19, 20, 24, 25, 29, 32, 1]:
         click('pause')
         click('map')
         page.locator(f'button[data-level="{n}"]').click()
@@ -328,8 +328,8 @@ def offline(browser, url):
 
 def main():
     out = Path(tempfile.gettempdir())
-    if out.name != 'astra_ra_assets':
-        out = out / 'astra_ra_assets'
+    if out.name != 'astra_ra_tiles':
+        out = out / 'astra_ra_tiles'
     out.mkdir(exist_ok=True)
     os.environ['TEMP'] = os.environ['TMP'] = str(out)
     server = ThreadingHTTPServer(('127.0.0.1', 0), partial(Server, directory=str(ROOT)))

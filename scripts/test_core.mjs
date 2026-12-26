@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { initialState, simulateShot, exposedFaces } from '../src/core/sim.mjs'
 import { MAX_BOUNCES, EPS, RAD, cannonX, cannonY } from '../src/core/constants.mjs'
 import { parse, levels } from '../src/core/levels.mjs'
-import { manifest } from '../src/render/assets.js'
+import { manifest, assetVersion } from '../src/render/assets.js'
 
 const state = layout => initialState({...parse(layout), fifoLimit:2,maxBalls:8})
 const run = (layout,angle=90,options) => simulateShot(state(layout),angle*RAD,options)
@@ -24,7 +24,7 @@ test('standalone pure core and exact asset whitelist',()=>{
   assert.equal(new Set(manifest).size,64)
   assert.ok(manifest.every(s=>s.endsWith('.webp')))
   const index=new URL('../assets/manifest.json',import.meta.url)
-  assert.deepEqual(JSON.parse(readFileSync(index,'utf8')).files,manifest)
+  assert.deepEqual(JSON.parse(readFileSync(index,'utf8')),{version:assetVersion,files:manifest})
   for(const id of ['forest','lava','glacier','desert']){
     assert.ok(manifest.includes('bg/bg_'+id+'.webp'))
     assert.ok(manifest.includes('bg/bg_'+id+'_mobile.webp'))

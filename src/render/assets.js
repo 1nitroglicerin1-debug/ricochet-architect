@@ -12,10 +12,11 @@ export const manifest=[
   ...CHAPTERS.flatMap(id=>[...chapter(id),'bg/bg_'+id,'bg/bg_'+id+'_mobile'])
 ].map(key=>key+'.webp')
 
+export const assetVersion=4
 const root = new URL('../../assets/',import.meta.url)
 async function readManifest() {
   try {
-    const response=await fetch(new URL('manifest.json?v=2',root))
+    const response=await fetch(new URL('manifest.json?v='+assetVersion,root))
     if(response.ok)return new Set((await response.json()).files)
   } catch { /* The vector fallback also works without a manifest. */ }
   return new Set()
@@ -41,7 +42,7 @@ export class AssetManager {
     await Promise.allSettled(needed.map(key=>{
       if(!this.pending.has(key)){
         const img=new Image()
-        img.src=new URL(key+'.webp?v=2',root)
+        img.src=new URL(key+'.webp?v='+assetVersion,root)
         this.pending.set(key,img.decode().then(()=>this.images.set(key,img))
           .finally(()=>this.pending.delete(key)))
       }

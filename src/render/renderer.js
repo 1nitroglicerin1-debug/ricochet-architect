@@ -1,5 +1,5 @@
 import { biomes } from '../themes/biomes.mjs'
-import { surface,prism,entity,cannon,badge,muzzle } from './art.js?v=2'
+import { surface,prism,entity,cannon,badge,muzzle } from './art.js?v=4'
 import { oval,poly,glow,spark,seedRandom } from './draw.js'
 import { scenery } from './scenery.js'
 import { WIDTH,HEIGHT,cannonX,cannonY } from '../core/constants.mjs'
