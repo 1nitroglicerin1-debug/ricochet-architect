@@ -1,16 +1,20 @@
 """Run from any directory with Python + Playwright Chromium installed."""
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
 import math
 import os
 from pathlib import Path
 import tempfile
 import threading
 import time
+from urllib.parse import urlparse
 
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
+FILES = set(json.loads((ROOT / 'assets/manifest.json').read_text())['files'])
+BIOMES = ['forest', 'lava', 'glacier', 'desert']
 MOCK = b"""
 window.sdkTime=performance.now()
 window.counts={ready:0,start:0,stop:0,ad:0}
@@ -57,6 +61,25 @@ def smoke(browser, url, w, h, out):
     page.on('request', lambda r: requests.append(r.url))
     page.on('response', lambda r: errors.append(str(r.status)+' '+r.url) if r.status >= 400 else None)
     page.add_init_script("localStorage.setItem('ricochet-architect', JSON.stringify({unlockedLevel:32}))")
+    page.add_init_script("""
+      window.decoded = new Set()
+      window.decoding = 0
+      const decode = Image.prototype.decode
+      Image.prototype.decode = async function(){
+        window.decoding++
+        try {
+          await decode.call(this)
+          decoded.add(new URL(this.src).pathname.slice('/assets/'.length))
+        } finally {
+          window.decoding--
+        }
+      }
+      const draw = CanvasRenderingContext2D.prototype.drawImage
+      CanvasRenderingContext2D.prototype.drawImage = function(img,...args){
+        draw.call(this,img,...args)
+        if(this.canvas.id==='scene' && img.src)window.background = new URL(img.src).pathname
+      }
+    """)
     page.goto(url, wait_until='domcontentloaded')
     board = page.locator('#arena')
     page.wait_for_function("document.querySelector('#arena').dataset.painted")
@@ -91,6 +114,26 @@ def smoke(browser, url, w, h, out):
     def click(key):
         page.locator('#'+key).click()
 
+    def art(n):
+        biome = BIOMES[(n-1)//8]
+        bg = f'bg/bg_{biome}{"_mobile" if h>w else ""}.webp'
+        try:
+            page.wait_for_function("bg=>!window.decoding && window.background==='/assets/'+bg", arg=bg)
+        except Exception:
+            print('Art unavailable', n, bg, errors, page.evaluate('[window.background,window.decoding]'),
+                  set(webps()) - set(page.evaluate('[...decoded]')))
+            raise
+        page.evaluate('new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))')
+        if w in (360, 1280):
+            page.screenshot(path=out / f'biome{n}-{w}.png', scale='css')
+
+    def webps():
+        return [urlparse(u).path[len('/assets/'):] for u in requests if urlparse(u).path.endswith('.webp')]
+
+    art(1)
+    initial = webps()
+    assert len(initial) == 20 and all(k.startswith('ui/') or 'forest' in k for k in initial), initial
+    size = sum((ROOT / 'assets' / k).stat().st_size for k in initial)
     layout()
     box = board.bounding_box()
     x, y = box['x']+box['width']*.45, box['y']+box['height']*.68
@@ -159,15 +202,17 @@ def smoke(browser, url, w, h, out):
         assert page.evaluate('document.documentElement.lang') == lang
         layout()
     click('resume')
-    for n in [9, 17, 25, 32, 1]:
+    for n in [9, 17, 19, 25, 32, 1]:
         click('pause')
         click('map')
         page.locator(f'button[data-level="{n}"]').click()
         wait('level', n)
-        page.wait_for_timeout(80)
+        art(n)
         layout()
-        if w == 1280:
-            page.screenshot(path=out / f'biome{n}.png')
+    expected = {k for k in FILES if not k.startswith('bg/') or k.endswith('_mobile.webp') == (h>w)}
+    assert set(webps()) == expected and len(webps()) == len(expected), (expected-set(webps()), webps())
+    decoded = set(page.evaluate('[...decoded]'))
+    assert decoded == expected, expected-decoded
     if w == 1280:
         page.evaluate('window.Worker=undefined')
         gesture()
@@ -183,12 +228,21 @@ def smoke(browser, url, w, h, out):
     page.keyboard.press('Escape')
     page.locator('#resume').wait_for(state='hidden')
     assert page.evaluate('counts.ready===1 && counts.start===counts.stop+1')
+    if w == 360:
+        page.set_viewport_size(dict(width=h, height=w))
+        page.wait_for_function("window.background==='/assets/bg/bg_forest.webp'")
+        page.set_viewport_size(dict(width=w, height=h))
+        page.wait_for_function("window.background==='/assets/bg/bg_forest_mobile.webp'")
+        assert webps()[len(expected):] == ['bg/bg_forest.webp']
+        layout()
     page.evaluate("window.dispatchEvent(new Event('blur'))")
     assert page.evaluate('counts.start===counts.stop')
     assert all(r.startswith(url) for r in requests)
     assert not errors, errors
-    print(f'PASS {w}x{h} frame={first:.1f}ms SDK={sdk:.1f}ms errors=0 overflow=0 failed=0', flush=True)
+    print(f'PASS {w}x{h} frame={first:.1f}ms SDK={sdk:.1f}ms initial={len(initial)}/{size}B '
+          f'decoded={len(decoded)} errors=0 overflow=0 failed=0 404=0', flush=True)
     ctx.close()
+    return decoded
 
 
 def offline(browser, url):
@@ -218,8 +272,8 @@ def offline(browser, url):
 
 def main():
     out = Path(tempfile.gettempdir())
-    if out.name != 'astra_ra_init':
-        out = out / 'astra_ra_init'
+    if out.name != 'astra_ra_assets':
+        out = out / 'astra_ra_assets'
     out.mkdir(exist_ok=True)
     os.environ['TEMP'] = os.environ['TMP'] = str(out)
     server = ThreadingHTTPServer(('127.0.0.1', 0), partial(Server, directory=str(ROOT)))
@@ -227,8 +281,11 @@ def main():
     try:
         with sync_playwright() as pw:
             browser = pw.chromium.launch()
+            decoded = set()
             for w,h in [(360,640), (390,844), (1280,720), (1920,1080)]:
-                smoke(browser, f'http://127.0.0.1:{server.server_port}/', w,h,out)
+                decoded.update(smoke(browser, f'http://127.0.0.1:{server.server_port}/', w,h,out))
+            assert decoded == FILES and len(decoded) == 64
+            print('PASS 64/64 WebP, portrait and landscape backgrounds')
             offline(browser, f'http://127.0.0.1:{server.server_port}/')
             browser.close()
     finally:

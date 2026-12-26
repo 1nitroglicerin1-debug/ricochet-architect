@@ -3,9 +3,9 @@ import { levels } from './core/levels.mjs'
 import { initialState, simulateShot } from './core/sim.mjs'
 import { Platform, readSave, writeSave } from './sdk/yandex.js'
 import { Sound } from './audio/sound.js'
-import { AssetManager } from './render/assets.js'
-import { Renderer } from './render/renderer.js'
-import { Hud } from './ui/hud.js'
+import { AssetManager } from './render/assets.js?v=2'
+import { Renderer } from './render/renderer.js?v=2'
+import { Hud } from './ui/hud.js?v=2'
 import { translate, languages } from './ui/i18n.js'
 import { requestAngle } from './ui/hint.js'
 
@@ -48,12 +48,20 @@ function guide(){
   model.angle=(side?(side.id==='16:R'?117:63):model.state.hintAngle)*RAD
   model.guide=simulateShot(model.state,model.angle)
 }
+async function loadArt(){
+  if(await assets.load(model.state)){
+    renderer.invalidate()
+    refresh()
+  }
+}
+window.addEventListener('resize',loadArt)
 function enter(id){
   history.length=0
   renderer.particles=[]
   Object.assign(model,{state:initialState(levels[id-1]),aim:null,hint:null,flight:null,
     mode:null,superBall:false,angle:Math.PI/2})
   guide();refresh()
+  loadArt()
 }
 function undo(){
   if(!history.length)return
@@ -229,5 +237,4 @@ function frame(now){
 }
 enter(1)
 frame(performance.now())
-assets.load(()=>{renderer.invalidate();refresh()})
 sdk.init(l=>{if(!save.language)language(l)})

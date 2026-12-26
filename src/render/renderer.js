@@ -1,12 +1,12 @@
 import { biomes } from '../themes/biomes.mjs'
-import { surface,prism,entity,cannon,badge } from './art.js'
+import { surface,prism,entity,cannon,badge,muzzle } from './art.js?v=2'
 import { oval,poly,glow,spark,seedRandom } from './draw.js'
 import { scenery } from './scenery.js'
 import { cannonX,cannonY } from '../core/constants.mjs'
 
 const hue=(p,m)=>m===1?p.beam:m===2?'#29f1f0':m===3?'#fb75ff':'#fff352'
 
-function beam(c,p,shot,mode,distance,time,unit,txt) {
+function beam(c,p,shot,mode,distance,time,unit,txt,start) {
   c.save()
   const guide=mode==='hint', flying=mode==='flight'
   if(guide)c.globalAlpha=.68+.25*Math.sin(time*5)
@@ -14,7 +14,9 @@ function beam(c,p,shot,mode,distance,time,unit,txt) {
     if(distance<s.distance)break
     const f=Math.min(1,(distance-s.distance)/s.length)
     const x=s.x+(s.x2-s.x)*f,y=s.y+(s.y2-s.y)*f
-    const line=[s.x,s.y,x,y],color=hue(p,s.mult)
+    const trim=s.distance===0 ? start/s.length : 0
+    if(f<trim)continue
+    const line=[s.x+(s.x2-s.x)*trim,s.y+(s.y2-s.y)*trim,x,y],color=hue(p,s.mult)
     const w=.063+.018*Math.min(4,s.mult-1)
     if(!flying){
       poly(c,line,null,color+'39',w*1.6)
@@ -90,9 +92,10 @@ export class Renderer {
     const {time,unit,canvas,cache,assets,ctx:c,dpr}=this
     const {state,aim,hint,flight,angle,superBall,guide}=model
     const id=state.chapterId,p=biomes[id],u=unit*dpr
-    if(id!==this.bg){
-      scenery(this.scene,this.scene.clientWidth,this.scene.clientHeight,dpr,id,p,assets.get('bg/bg_'+id))
-      this.bg=id
+    const bg=assets.background(id)
+    if(bg!==this.bg){
+      scenery(this.scene,this.scene.clientWidth,this.scene.clientHeight,dpr,id,p,assets.get(bg))
+      this.bg=bg
     }
     if(this.tiles!==state.tiles){
       cache.width=canvas.width;cache.height=canvas.height
@@ -110,12 +113,14 @@ export class Renderer {
       entity(c,i,id,assets,time,event?.type,unit,txt)
     }
     for(const item of state.prisms)prism(c,item,false,item.id===preview?.previewEvictPrismId,time)
-    if(flight)beam(c,p,flight.shot,'flight',flight.distance,time,unit,txt)
+    const kick=flight?Math.max(0,.16-flight.distance*.085):0
+    const start=(assets.get('cannons/barrel_'+id)?muzzle:.915)-kick
+    cannon(c,id,p,assets,angle,kick,superBall)
+    if(flight)beam(c,p,flight.shot,'flight',flight.distance,time,unit,txt,start)
     else {
-      if(hint)beam(c,p,hint,'hint',Infinity,time,unit,txt)
-      if(aim || guide)beam(c,p,aim || guide,'preview',Infinity,time,unit,txt)
+      if(hint)beam(c,p,hint,'hint',Infinity,time,unit,txt,start)
+      if(aim || guide)beam(c,p,aim || guide,'preview',Infinity,time,unit,txt,start)
     }
-    cannon(c,id,p,assets,angle,flight?Math.max(0,.19-flight.distance*.1):0,superBall)
     if(guide)tutorial(c,angle,time)
     for(const i of this.particles){
       i.life-=dt;i.x+=dt*i.vx;i.y+=dt*i.vy;i.vy+=dt*6

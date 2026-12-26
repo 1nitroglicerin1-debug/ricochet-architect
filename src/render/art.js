@@ -1,5 +1,5 @@
 import { oval,rect,poly,grad,glow,seedRandom,spark } from './draw.js'
-import { nineSlice } from './assets.js'
+import { nineSlice } from './assets.js?v=2'
 import { exposedFaces } from '../core/sim.mjs'
 import { cannonX,cannonY } from '../core/constants.mjs'
 
@@ -80,7 +80,8 @@ export function surface(c,state,p,assets) {
   const id=state.chapterId, rnd=seedRandom(31)
   c.lineJoin='round'; c.lineCap='round'
   const border=assets.get('frames/frame_'+id)
-  if(!border) frame(c,p)
+  if(border)nineSlice(c,border,id)
+  else frame(c,p)
   c.fillStyle='#113139'; c.fillRect(0,0,7,10)
   for(let y=0;y<10;y++) for(let x=0;x<7;x++){
     const i=(x+y)%2, img=assets.get('tiles/'+id+'_floor_'+(i?'b':'a'))
@@ -96,21 +97,34 @@ export function surface(c,state,p,assets) {
     c.save(); c.translate(x,y); c.rotate(a*Math.PI/2)
     c.fillStyle=grad(c,0,h,['#02111b99','#07192800']); c.fillRect(0,0,w,h); c.restore()
   }
-  if(border)nineSlice(c,border,-.25,-.25,7.5,10.5,.3)
+  // Keep the playable faces distinct from the patterned floor.
+  if(assets.get('tiles/'+id+'_floor_a')){
+    c.fillStyle='#06132229'
+    c.fillRect(0,0,7,10)
+  }
+  const shadowBlur=.105*c.getTransform().a
   for(const t of state.tiles){
     const key=t.type==='obsidian'?'tiles/obsidian_wall':t.type==='fragile_block'?'objects/fragile_block':'tiles/'+id+'_'+t.type
     c.save(); c.translate(t.x+.5,t.y+.5)
     if(t.orientation)c.rotate(['TL','TR','BR','BL'].indexOf(t.orientation)*Math.PI/2)
     c.translate(-.5,-.5)
     const img=assets.get(key)
-    if(img)c.drawImage(img,0,0,1,1)
+    if(img){
+      c.shadowColor='#030410c0'
+      c.shadowBlur=shadowBlur
+      c.drawImage(img,0,0,1,1)
+    }
     else rock(c,t,p,rnd,id)
     c.restore()
   }
   for (const f of exposedFaces(state.tiles).filter(f=>f.ice)){
     c.save(); c.translate(f.cx,f.cy); c.rotate(Math.atan2(f.nx,-f.ny))
     const img=assets.get('objects/ice_mirror')
-    if(img)c.drawImage(img,-f.length/2,-.15,f.length,.3)
+    if(img){
+      // The horizontal bar occupies 88% of the square, including on diagonals.
+      const size=f.length/.88
+      c.drawImage(img,-size/2,-size/2,size,size)
+    }
     else {
       rect(c,-f.length*.48,-.093,f.length*.96,.186,.06,grad(c,-.1,.2,['#edffff','#43f4ff','#3689ff']),ink,.027)
       for(let j=-1;j<2;j++)poly(c,[j*.23-.06,.06,j*.23+.04,-.06],null,'#ffffff',.045)
@@ -133,20 +147,26 @@ export function prism(c,item,ghost,evict,time) {
   c.restore()
 }
 
+const barrelSize=1.55, pivot=.68
+// The bore center is 12% down the padded artwork.
+export const muzzle=barrelSize*(pivot-.12)
 export function cannon(c,id,p,assets,angle,kick,superBall) {
   c.save(); c.translate(cannonX,cannonY)
   const [hi,mid,lo]=superBall?['#ffebff','#c979ff','#631abf']:p.gun
   const base=assets.get('cannons/base_'+id),barrel=assets.get('cannons/barrel_'+id)
-  oval(c,0,.31,.78,.255,'#00000066')
+  oval(c,0,.37,.59,.22,'#00000066')
   if(!base){
     rect(c,-.69,.13,1.38,.35,.13,grad(c,.13,.35,[mid,lo]),ink,.06)
     oval(c,0,.06,.612,.386,lo,ink,.064)
     oval(c,0,-.025,.61,.35,mid,hi,.045)
     oval(c,0,-.044,.48,.26,'#49272e',ink,.037)
     for(const x of [-.54,.54])oval(c,x,.32,.053,.053,hi)
-  } else c.drawImage(base,-.77,-.53,1.54,1.12)
+  } else c.drawImage(base,-.71,-.71,1.42,1.42)
   c.save(); c.rotate(Math.PI/2-angle); c.translate(0,kick)
-  if(barrel)c.drawImage(barrel,-.47,-1.05,.94,1.4)
+  if(barrel){
+    c.drawImage(barrel,-barrelSize/2,-barrelSize*pivot,barrelSize,barrelSize)
+    if(superBall)glow(c,0,-muzzle,.52,'#e55effcc')
+  }
   else {
     const metal=c.createLinearGradient(-.36,0,.36,0)
     ;[lo,mid,hi,mid,lo].forEach((v,i)=>metal.addColorStop(i/4,v))
@@ -206,26 +226,34 @@ export function entity(c,i,id,assets,time,reaction,unit,txt) {
   const img=assets.get(mob?'mobs/'+id+'_'+n:'objects/'+i.type)
   const t=time*3+i.x
   if(mob){
-    oval(c,0,.363,.399,.108,'#06131c80')
-    c.translate(reaction==='MOB_HIT'?.037*Math.sin(time*71):0,.036*Math.sin(t))
+    c.save(); c.translate(0,.35); c.scale(1,.32)
+    glow(c,0,0,.5,'#030912ee')
+    c.restore()
+    c.translate(reaction==='MOB_HIT'?.025*Math.sin(time*71):0,.023*Math.sin(t))
     if(reaction==='MOB_HIT'){
       oval(c,0,0,.52,.52,'#ff585424','#ffaf58',.031)
       for(let j=0;j<4;j++) { c.rotate(Math.PI/2);poly(c,[0,.44,0,.6],null,'#fff4bf',.04) }
     }
-    if(img)c.drawImage(img,-.47,-.51,.94,.94)
+    if(img)c.drawImage(img,-.445,-.445,.89,.89)
     else slime(c,id,t)
     if(n>1){
       const color=n===2?'#5cdeff':'#fa97ff'
-      oval(c,0,-.04,.505,.505,color+'29',color,.04)
-      oval(c,-.26,-.37,.112,.043,'#ffffffb5',null,0,-.64)
-      badge(c,.295,.33,txt.mult(n),color,unit)
+      oval(c,0,0,.45,.45,color+'1c',color,.034)
+      oval(c,-.26,-.34,.095,.03,'#ffffffdb',null,0,-.64)
+      rect(c,-.27,.18,.54,.32,.13,ink,color,.02)
+      c.font='900 .285px "Segoe UI", Arial, sans-serif'
+      c.textAlign='center'; c.textBaseline='middle'
+      c.fillStyle=color; c.fillText(txt.mult(n),0,.345)
     }
     if(reaction==='SHIELD_BLOCK'){
       spark(c,.3,-.4,.15+.07*Math.sin(time*10),'#fff')
       oval(c,0,0,.24,.24,'#c5303fdd','#fff1d8',.052)
       poly(c,[-.17,.17,.17,-.17],null,'#fff1d8',.052)
     }
-  } else if(img)c.drawImage(img,-.5,-.5,1,1)
+  } else if(img){
+    c.drawImage(img,-.5,-.5,1,1)
+    if(i.type==='energy_orb')badge(c,.26,.3,txt.boost,'#ffea55',unit)
+  }
   else if(i.type==='bomb') {
     poly(c,[0,-.29,.04,-.48,.21,-.5],null,'#ffca64',.06)
     spark(c,.24,-.5,.16+.038*Math.cos(time*14),'#ff9234')

@@ -20,8 +20,15 @@ function blocked(shot){
 test('standalone pure core and exact asset whitelist',()=>{
   const root=new URL('../src/core/',import.meta.url)
   for(const name of readdirSync(root))assert.doesNotMatch(readFileSync(new URL(name,root),'utf8'),/\b(document|window|Canvas|Math\.random)\b/)
-  assert.equal(new Set(manifest).size,60)
+  assert.equal(manifest.length,64)
+  assert.equal(new Set(manifest).size,64)
   assert.ok(manifest.every(s=>s.endsWith('.webp')))
+  const index=new URL('../assets/manifest.json',import.meta.url)
+  assert.deepEqual(JSON.parse(readFileSync(index,'utf8')).files,manifest)
+  for(const id of ['forest','lava','glacier','desert']){
+    assert.ok(manifest.includes('bg/bg_'+id+'.webp'))
+    assert.ok(manifest.includes('bg/bg_'+id+'_mobile.webp'))
+  }
 })
 test('repeatable, immutable input and analytic reflection on a vertical wall',()=>{
   const s=initialState(levels[0]),copy=structuredClone(s)

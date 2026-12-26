@@ -96,6 +96,7 @@ export class Hud {
     for(const [key,btn] of Object.entries(this.buttons)){
       btn.disabled=!!mode || (key==='pause'?model.busy:locked) || (key==='undo' && !canUndo)
       btn.replaceChildren()
+      btn.classList.toggle('sprite',!!this.assets.get('ui/btn_'+key))
       icon(el('canvas',btn),'btn_'+key,this.assets,txt)
       el('span',btn,txt[key])
       btn.setAttribute('aria-label',txt[key])
@@ -104,7 +105,11 @@ export class Hud {
         const tag=el('b',btn)
         tag.className='tag'
         if(key==='super' && save.stock)tag.textContent=save.stock
-        else {icon(el('canvas',tag),'ad_badge',this.assets,txt);tag.title=txt.ad}
+        else {
+          icon(el('canvas',tag),'ad_badge',this.assets,txt)
+          tag.classList.toggle('ad',!!this.assets.get('ui/ad_badge'))
+          tag.title=txt.ad
+        }
       }
     }
     const panel=$('#overlay section')

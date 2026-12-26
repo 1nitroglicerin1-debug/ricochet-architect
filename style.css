@@ -73,3 +73,32 @@ h2 { font-size:1em }
   aside { font-size:min(2.9vh,2vw); width:21vw; gap:1.25em }
 }
 .row canvas {width:100%;height:auto}
+
+#actions .sprite, #pause.sprite {
+  border:0; background:none; box-shadow:none; padding:0 0 .15em; gap:0;
+  justify-content:center; flex-direction:column; align-self:center;
+  width:6.4em; text-shadow:0 2px 3px #140b0b, 0 0 5px #140b0b;
+}
+#actions .sprite>canvas, #pause.sprite>canvas {
+  width:4.7em; height:4.7em; filter:drop-shadow(0 3px 3px #16090799);
+}
+#pause.sprite>canvas { width:3.9em; height:3.9em }
+.sprite span { paint-order:stroke fill; -webkit-text-stroke:.2em #211526 }
+.sprite .tag { top:0; right:.27em; box-shadow:0 2px 3px #170f1877 }
+.sprite .ad { background:none; border:0; padding:0; box-shadow:none }
+.sprite .ad canvas { width:2.08em; height:2.08em; filter:drop-shadow(0 2px 2px #160907aa) }
+#super.sprite.active { outline:none }
+#actions #super.sprite.active>canvas { filter:drop-shadow(0 0 4px white) drop-shadow(0 0 8px #f7a3ff) }
+@media(hover:hover) { button.sprite:hover:enabled { transform:scale(1.06) } }
+button.sprite:active:enabled { transform:scale(.94) }
+@media (max-aspect-ratio:11/10) {
+  #actions .sprite, #pause.sprite { padding:0 }
+  #actions .sprite { font-size:clamp(11px,3.3vw,14px); height:100% }
+  #actions .sprite>canvas { width:48px; height:48px }
+  #pause.sprite, #pause.sprite>canvas { width:52px; height:52px }
+  .sprite .tag { right:max(0px,50% - 32px); font-size:11px }
+  .sprite .ad canvas { width:22px; height:22px }
+}
+@media (max-height:520px) and (min-aspect-ratio:11/10) {
+  #actions .sprite>canvas { width:3.8em; height:3.8em }
+}
