@@ -1,4 +1,4 @@
-import { WIDTH, HEIGHT, cannonX, cannonY, EPS, CORNER, RADIUS, BLAST, MAX_BOUNCES } from './constants.mjs?v=5'
+import { WIDTH, HEIGHT, cannonX, cannonY, EPS, CORNER, RADIUS, BLAST, MAX_BOUNCES } from './constants.mjs?v=6'
 
 export function initialState(level) {
   return { ...level, balls: level.maxBalls, prisms: [], status: 'playing' }
@@ -145,7 +145,7 @@ export function simulateShot(state, angleRad, options = {}) {
           previewEvictPrismId = old.id
           emit('PRISM_EVICTED', old)
         }
-        previewGhostPrism = { id, x: cx, y: cy, nx, ny }
+        previewGhostPrism = { id, x: cx, y: cy, nx, ny, length: face.length }
         next.prisms.push(previewGhostPrism)
         emit('PRISM_PLACED', previewGhostPrism)
         break

@@ -241,7 +241,13 @@ def smoke(browser, url, w, h, out):
     click('super')
     assert 'active' in page.locator('#super').get_attribute('class')
     gesture()
+    wait('victoryPending', 'true')
+    assert page.locator('#overlay').is_hidden()
+    assert page.locator('#actions button:disabled').count() == 4
+    page.keyboard.press('z')
+    wait('balls', 3)
     page.locator('#next').wait_for()
+    wait('victoryPending', 'false')
     click('next')
     wait('level', 2)
     assert page.evaluate('counts.ad===2')

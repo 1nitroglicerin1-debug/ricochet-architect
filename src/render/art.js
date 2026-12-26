@@ -1,7 +1,7 @@
-import { oval,rect,poly,grad,glow,seedRandom,spark } from './draw.js?v=5'
-import { nineSlice } from './assets.js?v=5'
-import { exposedFaces,polygon } from '../core/sim.mjs?v=5'
-import { cannonX,cannonY } from '../core/constants.mjs?v=5'
+import { oval,rect,poly,grad,glow,seedRandom,spark } from './draw.js?v=6'
+import { nineSlice } from './assets.js?v=6'
+import { exposedFaces,polygon } from '../core/sim.mjs?v=6'
+import { cannonX,cannonY,RADIUS } from '../core/constants.mjs?v=6'
 
 const ink='#0b2431', gold=['#fff5b0','#ffbe32','#ac5719']
 function jewel(c,x,y,size,color) {
@@ -186,7 +186,7 @@ export function surface(c,state,p,assets) {
       c.drawImage(img,-f.length/2,-height/2,f.length,height)
     }
     else {
-      rect(c,-f.length*.48,-.093,f.length*.96,.186,.06,grad(c,-.1,.2,['#edffff','#43f4ff','#3689ff']),ink,.027)
+      rect(c,-f.length/2,-.093,f.length,.186,.06,grad(c,-.1,.2,['#edffff','#43f4ff','#3689ff']),ink,.027)
       for(let j=-1;j<2;j++)poly(c,[j*.23-.06,.06,j*.23+.04,-.06],null,'#ffffff',.045)
     }
     c.restore()
@@ -198,7 +198,8 @@ export function prism(c,item,ghost,evict,time) {
   if(ghost)c.globalAlpha=.73+.22*Math.sin(5*time)
   const color=evict?'#ff3a63':'#16f6e1'
   glow(c,0,0,.63,color+'73')
-  rect(c,-.45,-.04,.9,.13,.055,grad(c,-.04,.13,gold),ink,.03)
+  const length=item.length
+  rect(c,-length/2,-.04,length,.13,.04,grad(c,-.04,.13,gold),ink,.03)
   poly(c,[-.39,0,-.24,-.19,0,-.29,.24,-.19,.39,0,0,.085],color,ink,.035)
   poly(c,[-.39,0,0,-.29,-.16,-.02],'#eaffff')
   poly(c,[0,.085,.24,-.19,.39,0],'#1b75ec')
@@ -257,10 +258,11 @@ export function badge(c,x,y,text,color,unit) {
 
 function pill(c,text,color,unit,fill=color) {
   const stroke=Math.min(2,Math.max(1.5,.018*unit))/unit
-  rect(c,-.269,.18,.538,.31,.11,'#111622',color,stroke)
+  const top=RADIUS+.035
+  rect(c,-.25,top,.5,.27,.11,'#111622',color,stroke)
   c.font='900 .29px "Segoe UI", Arial, sans-serif'
   c.textAlign='center'; c.textBaseline='middle'
-  c.fillStyle=fill; c.fillText(text,0,.36)
+  c.fillStyle=fill; c.fillText(text,0,top+.15,.46)
 }
 
 function slime(c,id,t) {
@@ -293,6 +295,21 @@ function slime(c,id,t) {
   poly(c,[-.078,.172,0,.136,.078,.172],null,ink,.034)
 }
 
+// Body centre and half-extents in the cropped WebPs. Exclude crowns,
+// horns, fuse and decorative orbit rings from the fit.
+const bodies={
+  forest:[[100,114,83,98],[93,116,82,96],[110,138,84,81]],
+  lava:[[96,133,89,85],[91,119,80,96],[103,133,93,87]],
+  glacier:[[111,113,102,101],[96,116,90,99],[102,135,90,86]],
+  desert:[[112,94,105,89],[114,105,95,96],[84,134,74,87]],
+  bomb:[105,154,102,101],energy_orb:[128,113,100,100],
+  portal_a:[128,128,119,119],portal_b:[128,128,119,119]
+}
+function body(c,img,[x,y,rx,ry]){
+  const sx=RADIUS/rx,sy=RADIUS/ry
+  c.drawImage(img,-x*sx,-y*sy,img.width*sx,img.height*sy)
+}
+
 export function entity(c,i,id,assets,time,reaction,unit,txt) {
   c.save(); c.translate(i.x+.5,i.y+.5)
   const mob=i.type.startsWith('mob_'), n=Number(i.type.at(-1))
@@ -302,23 +319,21 @@ export function entity(c,i,id,assets,time,reaction,unit,txt) {
     c.save(); c.translate(0,.35); c.scale(1,.32)
     glow(c,0,0,.5,'#030912ee')
     c.restore()
-    c.translate(reaction==='MOB_HIT'?.025*Math.sin(time*71):0,.023*Math.sin(t))
+    c.save()
+    c.translate(reaction==='MOB_HIT'?.012*Math.sin(time*71):0,.009*Math.sin(t))
     if(reaction==='MOB_HIT'){
       oval(c,0,0,.52,.52,'#ff585424','#ffaf58',.031)
       for(let j=0;j<4;j++) { c.rotate(Math.PI/2);poly(c,[0,.44,0,.6],null,'#fff4bf',.04) }
     }
-    if(img){
-      const scale=.94/Math.max(img.width,img.height)
-      const w=img.width*scale,h=img.height*scale
-      c.drawImage(img,-w/2,-h/2,w,h)
-    }
-    else slime(c,id,t)
+    if(img)body(c,img,bodies[id][n-1])
+    else {c.translate(0,.04);c.scale(.83,.9);slime(c,id,t)}
+    c.restore()
     if(n>1){
       const color=n===2?'#64eeff':'#ff9bfa'
       const stroke=Math.max(.018,1/unit)
-      oval(c,0,0,.455,.455,null,'#111531aa',stroke*2)
-      oval(c,0,0,.455,.455,color+'0b',color,stroke)
-      oval(c,-.28,-.35,.082,.021,'#fff',null,0,-.67)
+      oval(c,0,0,RADIUS,RADIUS,null,'#111531aa',stroke*2)
+      oval(c,0,0,RADIUS,RADIUS,color+'0b',color,stroke)
+      oval(c,-.22,-.28,.07,.018,'#fff',null,0,-.67)
       pill(c,txt.mult(n),color,unit)
     }
     if(reaction==='SHIELD_BLOCK'){
@@ -327,15 +342,13 @@ export function entity(c,i,id,assets,time,reaction,unit,txt) {
       poly(c,[-.17,.17,.17,-.17],null,'#fff1d8',.052)
     }
   } else if(img){
-    const scale=.96/Math.max(img.width,img.height)
-    const w=img.width*scale,h=img.height*scale
-    c.drawImage(img,-w/2,-h/2,w,h)
+    body(c,img,bodies[i.type])
   }
   else if(i.type==='bomb') {
     poly(c,[0,-.29,.04,-.48,.21,-.5],null,'#ffca64',.06)
     spark(c,.24,-.5,.16+.038*Math.cos(time*14),'#ff9234')
     rect(c,-.123,-.43,.246,.2,.04,'#f3b747',ink,.03)
-    oval(c,0,.04,.367,.356,grad(c,-.33,.68,['#6d6684','#302b46','#19142e']),ink,.048)
+    oval(c,0,0,RADIUS,RADIUS,grad(c,-.33,.68,['#6d6684','#302b46','#19142e']),ink,.048)
     oval(c,-.14,-.144,.082,.038,'#ffffff92',null,0,-.51)
     for(const s of [-1,1])poly(c,[-.106,s*.106+.063,.106,-s*.106+.063],null,'#ff684f',.078)
   } else if(i.type==='energy_orb'){
@@ -345,7 +358,7 @@ export function entity(c,i,id,assets,time,reaction,unit,txt) {
   } else {
     const a=i.type==='portal_a',color=a?'#4bf0ff':'#ff8bdf'
     glow(c,0,0,.71,color+'a0')
-    oval(c,0,0,.412,.441,'#211243',color,.059)
+    oval(c,0,0,RADIUS,RADIUS,'#211243',color,.059)
     c.save(); c.rotate(time*(a?2:-2))
     for(let k=0;k<3;k++){
       c.rotate(Math.PI*2/3); c.beginPath(); c.arc(0,0,.315,0,1.53)

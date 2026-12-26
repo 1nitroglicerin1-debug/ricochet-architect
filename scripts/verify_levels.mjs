@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { levels } from '../src/core/levels.mjs'
-import { initialState, simulateShot, exposedFaces, isMob } from '../src/core/sim.mjs'
+import { initialState, simulateShot, exposedFaces, isMob, polygon } from '../src/core/sim.mjs'
 import { solve } from '../src/core/solver.mjs'
-import { RAD, CHAPTERS, MIN_ANGLE, MAX_ANGLE, BLAST } from '../src/core/constants.mjs'
+import { RAD, CHAPTERS, MIN_ANGLE, MAX_ANGLE, BLAST, WIDTH, HEIGHT } from '../src/core/constants.mjs'
 
 // Give the player every reflection, all orbs and a clear board. A miss in
 // this relaxed model rules out a shortcut even after blocks have been broken.
@@ -23,13 +23,15 @@ function requiredBounces(start) {
         if(event.type==='MOB_HIT')shortest=Math.min(shortest,bounces)
       }
     }
-    assert.ok(shortest>0,'direct kill '+start.id+' at '+mob.id)
+    if(start.id>8)assert.ok(shortest>0,'direct kill '+start.id+' at '+mob.id)
     if(bombs.some(b=>Math.hypot(mob.x-b.x,mob.y-b.y)<=BLAST))continue
     required=Math.max(required,shortest)
   }
   return required
 }
 
+const minimum=[1,1,2,2,2,2,2,2, 2,2,2,2,2,3,3,3,
+               2,2,2,2,3,3,3,3, 3,3,3,3,3,3,4,4]
 assert.equal(levels.length,32)
 let min = Infinity, max = 0, allMax = 0
 for (const l of levels) {
@@ -46,7 +48,20 @@ for (const l of levels) {
   assert.equal(count('portal_b'),count('portal_a'))
   for (const tile of l.tiles.filter(t=>t.ice_mirror))
     assert.ok(exposedFaces(l.tiles).some(f=>f.tile===tile && f.ice),id+' hidden mirror')
+  const faces=exposedFaces(l.tiles)
+  const slots=faces.filter(f=>!f.ice && ['wall','wedge'].includes(f.tile.type) &&
+    f.cx>0 && f.cx<WIDTH && f.cy>0 && f.cy<HEIGHT)
+  assert.ok(new Set(slots.map(f=>f.tile)).size>=l.fifoLimit+4,'decoy walls '+id)
+  const isolated=l.tiles.filter(t=>faces.filter(f=>f.tile===t).length===polygon(t).length)
+  assert.ok(isolated.length*4<=l.tiles.length,'isolated blocks '+id)
   const start = initialState(l), path = solve(start)
+  const choices=new Set()
+  for(let k=MIN_ANGLE*10;k<=MAX_ANGLE*10;k++){
+    const shot=simulateShot(start,k/10*RAD)
+    if(shot.previewGhostPrism)choices.add(shot.previewGhostPrism.id)
+    assert.notEqual(shot.nextState.status,'win','one-shot win '+id)
+  }
+  assert.ok(choices.size>l.fifoLimit,'first-shot choices '+id)
   assert.equal(path?.length,l.par,'par '+id)
   assert.equal(path[0].angle,l.hintAngle,'hint '+id)
   let state=start, longest=0
@@ -68,11 +83,9 @@ for (const l of levels) {
     state=result.nextState
   }
   assert.equal(state.status,'win')
-  if(id>8){
-    const required=requiredBounces(start)
-    assert.ok(required>=2 && required<=longest && longest<=3,'ricochets '+id)
-    if(id===16)assert.equal(required,3)
-  }
+  const required=requiredBounces(start)
+  assert.equal(required,minimum[id-1],'ricochets '+id)
+  assert.ok(required<=longest && longest<=(id<=30?3:4),'route '+id)
   let wins=0, seed=0x65fe02+id
   for(let j=0;j<300;j++) {
     let s=start
@@ -82,7 +95,7 @@ for (const l of levels) {
     }
     if(s.status==='win') wins++
   }
-  console.log(id, 'par',l.par, 'bounces',longest,'window',Math.min(...path.map(s=>s.width)), 'random',wins+'/300')
+  console.log(id, 'par',l.par, 'minBounces',required,'window',Math.min(...path.map(s=>s.width)), 'random',wins+'/300')
   allMax=Math.max(allMax,wins)
   if(id>2) {
     max=Math.max(max,wins)

@@ -1,13 +1,13 @@
-import { RAD, MIN_ANGLE, MAX_ANGLE } from './core/constants.mjs?v=5'
-import { levels } from './core/levels.mjs?v=5'
-import { initialState, simulateShot } from './core/sim.mjs?v=5'
-import { Platform, readSave, writeSave } from './sdk/yandex.js?v=5'
-import { Sound } from './audio/sound.js?v=5'
-import { AssetManager } from './render/assets.js?v=5'
-import { Renderer } from './render/renderer.js?v=5'
-import { Hud } from './ui/hud.js?v=5'
-import { translate, languages } from './ui/i18n.js?v=5'
-import { requestAngle } from './ui/hint.js?v=5'
+import { RAD, MIN_ANGLE, MAX_ANGLE } from './core/constants.mjs?v=6'
+import { levels } from './core/levels.mjs?v=6'
+import { initialState, simulateShot, isMob } from './core/sim.mjs?v=6'
+import { Platform, readSave, writeSave } from './sdk/yandex.js?v=6'
+import { Sound } from './audio/sound.js?v=6'
+import { AssetManager } from './render/assets.js?v=6'
+import { Renderer } from './render/renderer.js?v=6'
+import { Hud } from './ui/hud.js?v=6'
+import { translate, languages } from './ui/i18n.js?v=6'
+import { requestAngle } from './ui/hint.js?v=6'
 
 const canvas=document.querySelector('#arena')
 const assets=new AssetManager(),sound=new Sound(),sdk=new Platform(),save=readSave()
@@ -20,7 +20,7 @@ const model={
   mode:null, busy:false, superBall:false,
   get mouseHeld(){return drag?.mouse},
   get canUndo(){return history.length>0},
-  get locked(){return !!(drag || this.busy || this.flight)}
+  get locked(){return !!(drag || this.busy || this.flight || this.victoryPending)}
 }
 function refresh(){
   hud.update(model,save,txt,lang)
@@ -29,12 +29,13 @@ function refresh(){
   canvas.dataset.aim=!!model.aim
   canvas.dataset.hint=!!model.hint
   canvas.dataset.flight=!!model.flight
+  canvas.dataset.victoryPending=!!model.victoryPending
   canvas.dataset.prisms=model.state.prisms.length
   sync()
 }
 function sync(){
   const blocked=away || document.hidden || advertising
-  sound.mute(save.userMute || blocked || !!model.mode)
+  sound.mute(save.userMute || blocked || (!!model.mode && model.mode!=='win'))
   sdk.gameplay(!blocked && !model.mode)
 }
 function language(l){
@@ -44,7 +45,7 @@ function language(l){
 }
 function guide(){
   model.guide=null
-  if(model.state.id!==1 || model.superBall || model.hint || drag || model.flight || model.mode)return
+  if(model.state.id!==1 || model.superBall || model.hint || drag || model.flight || model.victoryPending || model.mode)return
   const side=model.state.prisms.find(p=>p.id==='16:R' || p.id==='56:L')
   model.angle=(side?(side.id==='16:R'?117:63):model.state.hintAngle)*RAD
   model.guide=simulateShot(model.state,model.angle)
@@ -60,7 +61,7 @@ function enter(id){
   history.length=0
   renderer.effects.clear()
   Object.assign(model,{state:initialState(levels[id-1]),aim:null,hint:null,flight:null,
-    mode:null,superBall:false,angle:Math.PI/2})
+    mode:null,victoryPending:null,superBall:false,angle:Math.PI/2})
   guide();refresh()
   loadArt()
 }
@@ -103,7 +104,7 @@ async function bonus(key){
 function action(key,value){
   sound.unlock()
   if(model.busy || drag)return
-  if(model.flight && !['pause','resume','map','select','back','language','sound'].includes(key))return
+  if((model.flight || model.victoryPending) && !['pause','resume','map','select','back','language','sound'].includes(key))return
   switch(key){
     case 'pause': if(!model.mode)model.mode='pause';break
     case 'resume': model.mode=null;break
@@ -131,6 +132,30 @@ function fire(shot){
   model.aim=model.guide=model.hint=null
   refresh()
 }
+function beginVictory(s){
+  model.victoryPending={elapsed:0,quiet:0}
+  save.stars[s.id-1]=Math.max(save.stars[s.id-1],3-Math.max(0,s.maxBalls-s.balls-s.par))
+  save.unlockedLevel=Math.max(save.unlockedLevel,Math.min(32,s.id+1))
+  writeSave(save)
+  refresh()
+}
+function settleVictory(dt){
+  const pending=model.victoryPending
+  pending.elapsed+=dt
+  // Keep playing any remaining flight events, including chained explosions.
+  if(pending.elapsed<1.6 && (model.flight || renderer.effects.active || sound.playing))return
+  pending.quiet+=dt
+  if(pending.quiet<.2)return
+  if(model.flight){
+    model.state=model.flight.shot.nextState
+    model.flight=null
+    model.superBall=false
+  }
+  model.victoryPending=null
+  model.mode='win'
+  refresh()
+  sound.play('LEVEL_WIN')
+}
 function play(dt){
   const f=model.flight
   if(f.freeze>0){f.freeze-=dt;return}
@@ -138,9 +163,11 @@ function play(dt){
   const events=f.shot.events
   while(f.index<events.length && events[f.index].distance<=f.distance){
     const e=events[f.index++]
+    if(e.type==='LEVEL_WIN')continue
     sound.play(e.type);renderer.effects.emit(e)
     if(['MOB_HIT','BOMB_EXPLODE','ORB_BOOST'].includes(e.type)){
       model.state.items=model.state.items.filter(i=>i.id!==e.id)
+      if(e.type==='MOB_HIT' && !model.state.items.some(isMob))beginVictory(f.shot.nextState)
     }
     if(e.type==='BLOCK_CRACK')model.state.tiles=model.state.tiles.filter(t=>t.id!==e.id)
     if(['MOB_HIT','BOMB_EXPLODE','SHIELD_BLOCK'].includes(e.type)){
@@ -153,14 +180,9 @@ function play(dt){
   const s=model.state=f.shot.nextState
   model.superBall=false
   model.flight=null
-  if(s.status!=='playing'){
+  if(s.status==='lose' && !model.victoryPending){
     renderer.effects.clear()
     model.mode=s.status
-    if(s.status==='win'){
-      save.stars[s.id-1]=Math.max(save.stars[s.id-1],3-Math.max(0,s.maxBalls-s.balls-s.par))
-      save.unlockedLevel=Math.max(save.unlockedLevel,Math.min(32,s.id+1))
-      writeSave(save)
-    }
   }
   guide();refresh()
 }
@@ -257,6 +279,7 @@ function frame(now){
   if(active){
     renderer.effects.advance(dt)
     if(model.flight)play(dt)
+    if(model.victoryPending)settleVictory(dt)
   }
   renderer.draw(model,active?dt:0,txt)
   requestAnimationFrame(frame)

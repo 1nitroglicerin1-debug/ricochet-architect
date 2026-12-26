@@ -1,10 +1,10 @@
-import { Effects } from './effects.js?v=5'
-import { projectile } from './assets.js?v=5'
-import { biomes } from '../themes/biomes.mjs?v=5'
-import { surface,prism,entity,cannon,badge,muzzle } from './art.js?v=5'
-import { oval,poly,glow,spark } from './draw.js?v=5'
-import { scenery } from './scenery.js?v=5'
-import { WIDTH,HEIGHT,cannonX,cannonY } from '../core/constants.mjs?v=5'
+import { Effects } from './effects.js?v=6'
+import { projectile } from './assets.js?v=6'
+import { biomes } from '../themes/biomes.mjs?v=6'
+import { surface,prism,entity,cannon,badge,muzzle } from './art.js?v=6'
+import { oval,poly,glow,spark } from './draw.js?v=6'
+import { scenery } from './scenery.js?v=6'
+import { WIDTH,HEIGHT,cannonX,cannonY } from '../core/constants.mjs?v=6'
 
 const hue=(p,m)=>m===1?p.beam:m===2?'#29f1f0':m===3?'#fb75ff':'#fff352'
 
@@ -30,8 +30,9 @@ function beam(c,p,shot,mode,distance,time,unit,txt,start,orb) {
     c.setLineDash([])
     if(f<1 || s===shot.segments.at(-1)) {
       glow(c,x,y,.51,color+'c4')
-      if(flying && orb)c.drawImage(orb,x-.205,y-.205,.41,.41)
-      else oval(c,x,y,.112,.112,'white',color,.039)
+      // Physics traces the beam centre. Mark it even under the cosmetic orb.
+      if(flying && orb)c.drawImage(orb,x-.125,y-.125,.25,.25)
+      oval(c,x,y,flying?.035:.09,flying?.035:.09,'white',color,.015)
     }
   }
   c.restore()

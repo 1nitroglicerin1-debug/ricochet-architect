@@ -38,6 +38,7 @@ test('repeatable, immutable input and analytic reflection on a vertical wall',()
   assert.deepEqual(first,simulateShot(s,63*RAD))
   assert.deepEqual(s,copy)
   assert.equal(first.previewGhostPrism.id,'56:L')
+  near(first.previewGhostPrism.length,1)
   near(first.previewGhostPrism.y,6.5)
   const shot=simulateShot(first.nextState,63*RAD)
   const [a,b]=shot.segments
@@ -58,6 +59,7 @@ test('horizontal surface, shared faces, real diagonal normals in all orientation
   }
   for(const type of ['TL','TR']){
     const one=run(type+'34 101')
+    near(one.previewGhostPrism.length,Math.SQRT2)
     const two=simulateShot(one.nextState,90*RAD)
     const b=two.segments[1]
     near(b.y2,b.y)
@@ -152,11 +154,13 @@ test('last shot resolves win before loss',()=>{
 
 test('chain VFX stay bounded, freeze on pause and return the camera to zero',()=>{
   const fx=new Effects()
+  assert.equal(fx.active,false)
   for(let n=0;n<40;n++){
     fx.emit({type:'BOMB_EXPLODE',x:n,y:3})
     fx.emit({type:'BLOCK_CRACK',x:n,y:2})
   }
   assert.equal(fx.blasts.length,3)
+  assert.equal(fx.active,true)
   assert.equal(fx.sparks.length,48)
   assert.equal(fx.blasts[0].puffs.length,12)
   assert.equal(fx.blasts[0].rays.length,15)
@@ -171,6 +175,7 @@ test('chain VFX stay bounded, freeze on pause and return the camera to zero',()=
   for(let i=0;i<14;i++)fx.advance(.05)
   assert.deepEqual(fx.blasts,[])
   assert.deepEqual(fx.sparks,[])
+  assert.equal(fx.active,false)
   fx.emit({type:'BOMB_EXPLODE',x:3,y:3})
   fx.clear()
   assert.deepEqual(fx.offset(),[0,0])

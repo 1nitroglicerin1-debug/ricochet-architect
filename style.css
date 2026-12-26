@@ -38,6 +38,10 @@ button>canvas:first-child { width:2.27em; height:2.27em }
 .tag { position:absolute; top:-.6em; right:0; padding:.14em .41em; background:#162b43; border:2px solid #ffdb82; border-radius:.8em; min-width:1.68em; font-size:.88em; display:grid; place-items:center; color:#ffeb93 }
 .tag canvas { width:1.13em; height:1.05em }
 #overlay { position:fixed; inset:0; background:#061824aa; display:grid; place-items:center; z-index:3 }
+@media (prefers-reduced-motion:no-preference) {
+  #overlay.victory { animation:victory-in .2s ease-out }
+  @keyframes victory-in { from { opacity:0 } to { opacity:1 } }
+}
 [hidden]{display:none!important}
 #overlay section { display:grid; text-align:center; gap:15px; padding:22px; width:min(87vw,340px); max-height:93dvh; overflow:auto; touch-action:pan-y }
 #overlay section * { touch-action:pan-y }

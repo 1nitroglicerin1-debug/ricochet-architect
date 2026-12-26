@@ -1,7 +1,7 @@
-import { projectile } from '../render/assets.js?v=5'
-import { languages } from './i18n.js?v=5'
-import { oval,rect,poly,grad,spark } from '../render/draw.js?v=5'
-import { CHAPTERS } from '../core/constants.mjs?v=5'
+import { projectile } from '../render/assets.js?v=6'
+import { languages } from './i18n.js?v=6'
+import { oval,rect,poly,grad,spark } from '../render/draw.js?v=6'
+import { CHAPTERS } from '../core/constants.mjs?v=6'
 
 const $=s=>document.querySelector(s)
 function el(tag,parent,text){
@@ -126,6 +126,7 @@ export class Hud {
     const panel=$('#overlay section')
     panel.replaceChildren()
     $('#overlay').hidden=!mode
+    $('#overlay').classList.toggle('victory',mode==='win')
     if(!mode)return
     const button=(key,name=txt[key],parent=panel,value)=>{
       const b=el('button',parent,name)

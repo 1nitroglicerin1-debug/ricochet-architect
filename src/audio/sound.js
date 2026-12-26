@@ -1,5 +1,7 @@
 export class Sound {
   index=0
+  until=0
+  get playing(){return !!this.ctx && !this.silent && this.ctx.currentTime<this.until}
   unlock() {
     if(!globalThis.AudioContext)return
     if(!this.ctx){
@@ -16,6 +18,7 @@ export class Sound {
   }
   tone(hz,duration,type='sine',delay=0,to=hz,level=.52){
     const c=this.ctx, start=c.currentTime+delay
+    this.until=Math.max(this.until,start+duration)
     const env=c.createGain(), osc=c.createOscillator()
     osc.type=type
     osc.frequency.setValueAtTime(hz,start)
@@ -29,6 +32,10 @@ export class Sound {
   play(type){
     if(!this.ctx || this.silent)return
     switch(type){
+      case 'LEVEL_WIN':
+        this.tone(660,.46,'sine',0,880,.33)
+        this.tone(1320,.53,'sine',.04,1760,.17)
+        break
       case 'SHOT_FIRED': this.index=0; this.tone(470,.18,'triangle',0,72); break
       case 'MOB_HIT':
       case 'ORB_BOOST':

@@ -1,4 +1,4 @@
-import { glow, oval, poly, seedRandom, spark } from './draw.js?v=5'
+import { glow, oval, poly, seedRandom, spark } from './draw.js?v=6'
 
 const ink='#2B170E', duration=.76, shake=.2
 const colors={
@@ -106,6 +106,7 @@ function explosion(c,{x,y,age,puffs,rays}) {
 export class Effects {
   blasts=[]
   sparks=[]
+  get active(){return this.blasts.length>0 || this.sparks.length>0}
   clear(){
     this.blasts.length=this.sparks.length=0
   }
