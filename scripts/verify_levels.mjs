@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict'
+import { levels } from '../src/core/levels.mjs'
+import { initialState, simulateShot, exposedFaces } from '../src/core/sim.mjs'
+import { solve } from '../src/core/solver.mjs'
+import { RAD, CHAPTERS } from '../src/core/constants.mjs'
+
+assert.equal(levels.length,32)
+let min = Infinity, max = 0, allMax = 0
+for (const l of levels) {
+  const {id} = l
+  assert.equal(l.chapterId,CHAPTERS[Math.floor((id-1)/8)])
+  assert.equal(l.maxBalls,l.par+2)
+  assert.ok([2,3].includes(l.fifoLimit))
+  const objects = [...l.items,...l.tiles]
+  assert.equal(new Set(objects.map(i=>i.id)).size,objects.length)
+  assert.ok(objects.every(i=>i.x<7 && i.y<9))
+  const count = t => objects.filter(i=>i.type===t).length
+  assert.ok(count('fragile_block')<=2)
+  assert.equal(count('portal_a'),Number(id>24))
+  assert.equal(count('portal_b'),count('portal_a'))
+  for (const tile of l.tiles.filter(t=>t.ice_mirror))
+    assert.ok(exposedFaces(l.tiles).some(f=>f.tile===tile && f.ice),id+' hidden mirror')
+  const start = initialState(l), path = solve(start)
+  assert.equal(path?.length,l.par,'par '+id)
+  assert.equal(path[0].angle,l.hintAngle,'hint '+id)
+  let state=start
+  for (const step of path) {
+    assert.ok(step.width>=4)
+    min=Math.min(min,step.width)
+    const result=simulateShot(state,step.angle*RAD)
+    assert.ok(!result.cornerGrazing)
+    for (let k=step.minAngle*10; k<=step.maxAngle*10; k++) {
+      const probe = simulateShot(state,k/10*RAD)
+      assert.ok(!probe.cornerGrazing)
+      assert.deepEqual(probe.nextState,result.nextState)
+    }
+    state=result.nextState
+  }
+  assert.equal(state.status,'win')
+  let wins=0, seed=0x65fe02+id
+  for(let j=0;j<300;j++) {
+    let s=start
+    while(s.status==='playing') {
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0
+      s=simulateShot(s,(12+156*seed/4294967296)*RAD).nextState
+    }
+    if(s.status==='win') wins++
+  }
+  console.log(id, 'par',l.par,'window',Math.min(...path.map(s=>s.width)), 'random',wins+'/300')
+  allMax=Math.max(allMax,wins)
+  if(id>2) {
+    max=Math.max(max,wins)
+    assert.ok(wins<15,'random '+id)
+  }
+}
+console.log('PASS 32/32, min',min,'max random 3–32',max+'/300, overall',allMax+'/300')

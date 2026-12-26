@@ -1,0 +1,240 @@
+"""Run from any directory with Python + Playwright Chromium installed."""
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import math
+import os
+from pathlib import Path
+import tempfile
+import threading
+import time
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+MOCK = b"""
+window.sdkTime=performance.now()
+window.counts={ready:0,start:0,stop:0,ad:0}
+window.YaGames={init:async()=>({
+  environment:{i18n:{lang:'en'}},
+  features:{
+    LoadingAPI:{ready(){counts.ready++}},
+    GameplayAPI:{start(){counts.start++},stop(){counts.stop++}}
+  },
+  adv:{showRewardedVideo({callbacks:c}){
+    counts.ad++; c.onOpen()
+    if(window.failAd){c.onError();return}
+    c.onRewarded(); c.onClose()
+  }}
+})}
+"""
+
+
+class Server(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        if self.path != '/sdk.js':
+            return super().do_GET()
+        time.sleep(1.5)
+        self.send_response(200)
+        self.send_header('Content-type', 'text/javascript')
+        self.end_headers()
+        self.wfile.write(MOCK)
+
+
+def smoke(browser, url, w, h, out):
+    mobile = w < 600
+    ctx = browser.new_context(viewport=dict(width=w, height=h), has_touch=mobile,
+                              is_mobile=mobile, device_scale_factor=3 if mobile else 1)
+    page = ctx.new_page()
+    page.set_default_timeout(4500)
+    errors = []
+    requests = []
+    page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.on('requestfailed', lambda r: errors.append(r.url))
+    page.on('request', lambda r: requests.append(r.url))
+    page.on('response', lambda r: errors.append(str(r.status)+' '+r.url) if r.status >= 400 else None)
+    page.add_init_script("localStorage.setItem('ricochet-architect', JSON.stringify({unlockedLevel:32}))")
+    page.goto(url, wait_until='domcontentloaded')
+    board = page.locator('#arena')
+    page.wait_for_function("document.querySelector('#arena').dataset.painted")
+    assert page.evaluate('document.documentElement.lang') == 'ru'
+    assert page.evaluate('!window.sdkTime')
+    first = float(board.get_attribute('data-painted'))
+    assert board.evaluate("""c=>c.width<=2*c.clientWidth+1 &&
+      c.getContext('2d').getImageData(c.width/2,c.height/2,1,1).data[3]===255""")
+    page.wait_for_function("document.documentElement.lang==='en'")
+    sdk = page.evaluate('window.sdkTime')
+    assert first < sdk
+    assert page.evaluate('counts.ready===1 && counts.start===1 && !counts.stop')
+    assert page.locator('main button:visible').count() == 5
+    assert page.locator('#actions').bounding_box()['y']+page.locator('#actions').bounding_box()['height'] <= h-(60 if mobile else 0)
+
+    def layout():
+        overflow = page.evaluate("""() => {
+          const d=document.documentElement
+          return [d.scrollWidth-innerWidth,d.scrollHeight-innerHeight,
+           [...document.querySelectorAll('main button,#arena,#status')].filter(e=>{
+            const b=e.getBoundingClientRect()
+            return b.x<0 || b.y<0 || b.right>innerWidth || b.bottom>innerHeight ||
+                   e.scrollWidth>e.clientWidth+1 || e.scrollHeight>e.clientHeight+1
+           }).map(e=>e.id)]
+        }""")
+        assert overflow == [0, 0, []], overflow
+
+    def wait(key, val):
+        page.wait_for_function("([k,v])=>document.querySelector('#arena').dataset[k]===v",
+                               arg=[key, str(val)])
+
+    def click(key):
+        page.locator('#'+key).click()
+
+    layout()
+    box = board.bounding_box()
+    x, y = box['x']+box['width']*.45, box['y']+box['height']*.68
+    session = ctx.new_cdp_session(page)
+
+    def pointer(kind, a=x, b=y):
+        if mobile:
+            session.send('Input.dispatchTouchEvent', dict(type='touch'+kind,
+                         touchPoints=[] if kind == 'End' else [dict(x=a, y=b)]))
+        else:
+            page.mouse.move(a, b)
+            if kind == 'Start':
+                page.mouse.down()
+            if kind == 'End':
+                page.mouse.up()
+
+    def gesture(cancel=None):
+        angle = math.radians(63)
+        a, b = x + 172*math.cos(angle), y - 172*math.sin(angle)
+        pointer('Start')
+        pointer('Move', a, b)
+        wait('aim', 'true')
+        assert page.locator('#actions button:disabled').count() == 4
+        if cancel:
+            a, b = (x, y) if cancel == 'start' else (x, box['y']+box['height']*.97)
+            pointer('Move', a, b)
+            wait('aim', 'false')
+        pointer('End', a, b)
+        wait('flight', 'false')
+
+    gesture('start')
+    gesture('bottom')
+    wait('balls', 4)
+    gesture()
+    wait('balls', 3)
+    wait('prisms', 1)
+    click('hint')
+    wait('hint', 'true')
+    click('undo')
+    wait('balls', 4)
+    wait('prisms', 0)
+    click('hint')
+    wait('hint', 'true')
+    gesture()
+    wait('hint', 'false')
+    click('restart')
+    wait('balls', 4)
+    wait('prisms', 0)
+    click('super')
+    assert 'active' in page.locator('#super').get_attribute('class')
+    gesture()
+    page.locator('#next').wait_for()
+    click('next')
+    wait('level', 2)
+    assert page.evaluate('counts.ad===2')
+    page.evaluate('window.failAd=true')
+    click('hint')
+    page.locator('#toast').wait_for()
+    wait('hint', 'false')
+    page.evaluate('window.failAd=false')
+    click('pause')
+    click('sound')
+    assert page.evaluate("JSON.parse(localStorage.getItem('ricochet-architect')).userMute")
+    for lang in ['tr','en','ru']:
+        page.get_by_role('button', name=lang.upper(), exact=True).click()
+        assert page.evaluate('document.documentElement.lang') == lang
+        layout()
+    click('resume')
+    for n in [9, 17, 25, 32, 1]:
+        click('pause')
+        click('map')
+        page.locator(f'button[data-level="{n}"]').click()
+        wait('level', n)
+        page.wait_for_timeout(80)
+        layout()
+        if w == 1280:
+            page.screenshot(path=out / f'biome{n}.png')
+    if w == 1280:
+        page.evaluate('window.Worker=undefined')
+        gesture()
+        click('hint')
+        wait('hint', 'true')
+        page.keyboard.press('z')
+        wait('balls', 4)
+        gesture()
+        page.keyboard.press('r')
+        wait('balls', 4)
+    page.keyboard.press('Space')
+    page.locator('#resume').wait_for()
+    page.keyboard.press('Escape')
+    page.locator('#resume').wait_for(state='hidden')
+    assert page.evaluate('counts.ready===1 && counts.start===counts.stop+1')
+    page.evaluate("window.dispatchEvent(new Event('blur'))")
+    assert page.evaluate('counts.start===counts.stop')
+    assert all(r.startswith(url) for r in requests)
+    assert not errors, errors
+    print(f'PASS {w}x{h} frame={first:.1f}ms SDK={sdk:.1f}ms errors=0 overflow=0 failed=0', flush=True)
+    ctx.close()
+
+
+def offline(browser, url):
+    ctx = browser.new_context()
+    page = ctx.new_page()
+    page.set_default_timeout(5000)
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+    page.route('**/sdk.js', lambda r: r.fulfill(
+        status=200, content_type='text/javascript',
+        body="window.YaGames={init:()=>new Promise(()=>{})}"))
+    page.add_init_script("localStorage.setItem('ricochet-architect','{')")
+    page.goto(url)
+    page.locator('#pause').click()
+    page.locator('#map').click()
+    assert page.locator('button[data-level]:enabled').count() == 1
+    page.locator('button[data-level="1"]').click()
+    page.locator('#hint').click()
+    page.wait_for_function("document.querySelector('#arena').dataset.hint==='true'")
+    elapsed = page.evaluate('performance.now()')
+    assert 2990 <= elapsed < 4800, elapsed
+    assert not errors, errors
+    print(f'PASS timeout mock={elapsed:.0f}ms, corrupt storage, only level 1 open')
+    ctx.close()
+
+
+def main():
+    out = Path(tempfile.gettempdir())
+    if out.name != 'astra_ra_init':
+        out = out / 'astra_ra_init'
+    out.mkdir(exist_ok=True)
+    os.environ['TEMP'] = os.environ['TMP'] = str(out)
+    server = ThreadingHTTPServer(('127.0.0.1', 0), partial(Server, directory=str(ROOT)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            for w,h in [(360,640), (390,844), (1280,720), (1920,1080)]:
+                smoke(browser, f'http://127.0.0.1:{server.server_port}/', w,h,out)
+            offline(browser, f'http://127.0.0.1:{server.server_port}/')
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+if __name__ == '__main__':
+    main()

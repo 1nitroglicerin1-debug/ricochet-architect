@@ -1,0 +1,154 @@
+import { languages } from './i18n.js'
+import { oval,rect,poly,grad,spark } from '../render/draw.js'
+import { CHAPTERS } from '../core/constants.mjs'
+
+const $=s=>document.querySelector(s)
+function el(tag,parent,text){
+  const node=document.createElement(tag)
+  if(text!==undefined)node.textContent=text
+  parent.append(node)
+  return node
+}
+
+function icon(node,key,assets,txt){
+  node.width=node.height=128
+  const c=node.getContext('2d'),img=assets.get('ui/'+key)
+  if(img){c.drawImage(img,0,0,128,128);return}
+  c.scale(2,2);c.translate(32,32);c.lineJoin='round';c.lineCap='round'
+  const ink='#19263d', gold=grad(c,-24,49,['#fff890','#ffcb24','#f17e0a'])
+  const pearl=grad(c,-22,46,['white','#ffe689','#fca321'])
+  if(key.startsWith('star')){
+    const points=[]
+    for(let i=0;i<10;i++){
+      const a=i*Math.PI/5,r=i%2?15:28
+      points.push(Math.sin(a)*r,-Math.cos(a)*r)
+    }
+    const full=key==='star_full'
+    poly(c,points,full?gold:'#143143',full?'#9b480f':'#51707f',5)
+    if(full){
+      poly(c,points,null,'#ffec76',2)
+      poly(c,[0,-25,0,-1,-24,-8,-9,-11],'#ffffac')
+    }
+  } else if(key==='btn_pause'){
+    for(const x of [-19,5])rect(c,x,-22,14,44,4,pearl,ink,3)
+  } else if(key==='ad_badge') {
+    rect(c,-28,-20,56,40,9,'#ffde82')
+    poly(c,[-7,-13,15,0,-7,13],ink)
+  } else if(key==='btn_hint'){
+    oval(c,0,-6,19,19,gold,ink,4)
+    rect(c,-9,10,18,14,4,'#edfaff',ink,4)
+    poly(c,[-5,18,5,18],null,ink,3)
+    poly(c,[-4,8,-9,-5,0,-1,9,-5,4,8],null,'#a04c14',3)
+    oval(c,-7,-13,6,4,'#ffffffcd',null,0,-.55)
+    for(const s of [-1,1])poly(c,[s*24,-16,s*28,-19],null,'#fff8ab',4)
+  } else if(key==='orb_icon' || key==='btn_super'){
+    const power=key==='btn_super'
+    const g=c.createRadialGradient(-9,-12,1,1,0,26)
+    g.addColorStop(0,'#fff');g.addColorStop(.4,power?'#ffc8fb':'#ffe66e')
+    g.addColorStop(.84,power?'#a252f2':'#ffa220');g.addColorStop(1,power?'#682acc':'#cc5014')
+    oval(c,0,0,25,25,g,ink,4)
+    spark(c,-12,-13,8,'white')
+    if(power){
+      c.font='900 27px Arial';c.textAlign='center';c.lineWidth=5;c.strokeStyle='#48197a'
+      c.strokeText(txt.mult(3),1,10);c.fillStyle='white';c.fillText(txt.mult(3),1,10)
+    }
+  } else {
+    const undo=key==='btn_undo'
+    for(const [color,width] of [[ink,17],['#fff8da',10]]){
+      c.beginPath()
+      if(undo){c.moveTo(-14,-9);c.bezierCurveTo(13,-11,25,-5,20,19)}
+      else c.arc(0,1,19,Math.PI*1.48,Math.PI*3.03)
+      c.lineWidth=width;c.strokeStyle=color;c.stroke()
+    }
+    if(!undo)c.rotate(.21)
+    poly(c,[-26,-10,-6,-27,-6,7],'#fff8da',ink,3)
+    poly(c,[-13,-10,0,-10],null,'#fff8da',8)
+  }
+}
+
+export class Hud {
+  buttons={}
+  constructor(assets,action){
+    this.assets=assets;this.action=action
+    for(const key of ['pause','undo','hint','super','restart']){
+      const btn=key==='pause'?$('#pause'):el('button',$('#actions'))
+      btn.id=key
+      btn.onclick=()=>action(key)
+      this.buttons[key]=btn
+    }
+  }
+  update(model,save,txt,lang) {
+    const {state:s,mode,locked,superBall,canUndo}=model
+    if(mode || lang!==document.documentElement.lang)$('#toast').hidden=true
+    document.documentElement.lang=lang;document.title=txt.title
+    $('#arena').setAttribute('aria-label',txt.title)
+    $('#chapter').textContent=txt.chapter+' '+Math.ceil(s.id/8)+' · '+txt[s.chapterId]
+    $('#level').textContent=txt.level+' '+s.id
+    $('#balls').title=txt.balls
+    $('#balls b').textContent=s.balls
+    icon($('#balls canvas'),'orb_icon',this.assets,txt)
+    $('#fifo').replaceChildren(); $('#fifo').title=txt.fifo
+    for(let i=0;i<s.fifoLimit;i++)el('i',$('#fifo')).className=i<s.prisms.length?'full':''
+    const stars=Math.max(1,3-Math.max(0,s.maxBalls-s.balls-s.par))
+    $('#stars').replaceChildren()
+    $('#stars').title=txt.stars
+    for(let i=0;i<3;i++)icon(el('canvas',$('#stars')),i<stars?'star_full':'star_empty',this.assets,txt)
+    for(const [key,btn] of Object.entries(this.buttons)){
+      btn.disabled=!!mode || (key==='pause'?model.busy:locked) || (key==='undo' && !canUndo)
+      btn.replaceChildren()
+      icon(el('canvas',btn),'btn_'+key,this.assets,txt)
+      el('span',btn,txt[key])
+      btn.setAttribute('aria-label',txt[key])
+      if(key==='super')btn.classList.toggle('active',superBall)
+      if(key==='hint' || key==='super'){
+        const tag=el('b',btn)
+        tag.className='tag'
+        if(key==='super' && save.stock)tag.textContent=save.stock
+        else {icon(el('canvas',tag),'ad_badge',this.assets,txt);tag.title=txt.ad}
+      }
+    }
+    const panel=$('#overlay section')
+    panel.replaceChildren()
+    $('#overlay').hidden=!mode
+    if(!mode)return
+    const button=(key,name=txt[key],parent=panel,value)=>{
+      const b=el('button',parent,name)
+      if(parent===panel)b.id=key
+      b.onclick=()=>this.action(key,value)
+      return b
+    }
+    el('h1',panel,mode==='win' && s.id===32?txt.complete:txt[mode])
+    if(mode==='pause'){
+      button('resume')
+      button('sound',txt.sound+' · '+(save.userMute?txt.off:txt.on))
+      const row=el('div',panel);row.className='row'
+      for(const l of languages)button('language',l.toUpperCase(),row,l).classList.toggle('selected',l===lang)
+      button('map')
+    } else if(mode==='map'){
+      CHAPTERS.forEach((key,j)=>{
+        el('h2',panel,txt[key])
+        const grid=el('div',panel);grid.className='grid'
+        for(let i=1;i<=8;i++){
+          const n=j*8+i,b=button('select',n,grid,n)
+          b.dataset.level=n;b.disabled=n>save.unlockedLevel
+          b.classList.toggle('selected',n===s.id)
+          b.title=b.disabled?txt.locked:txt.stars+' '+save.stars[n-1]
+        }
+      })
+      button('back')
+    } else {
+      if(mode==='win'){
+        const line=el('div',panel);line.className='row'
+        for(let i=0;i<3;i++)icon(el('canvas',line),i<stars?'star_full':'star_empty',this.assets,txt)
+        if(s.id<32)button('next')
+      } else button('retryUndo',txt.undo)
+      button('retry',txt.restart); button('map')
+    }
+  }
+  toast(value){
+    const t=$('#toast')
+    clearTimeout(this.timer)
+    t.hidden=false;t.textContent=value
+    this.timer=setTimeout(()=>{t.hidden=true},1900)
+  }
+}

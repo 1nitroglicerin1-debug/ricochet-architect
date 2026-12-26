@@ -1,0 +1,9 @@
+{
+  "name": "ricochet-architect",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node scripts/test_core.mjs",
+    "verify": "node scripts/verify_levels.mjs"
+  }
+}

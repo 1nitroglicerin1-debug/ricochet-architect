@@ -1,0 +1,26 @@
+const words={
+  title:['Рикошет-архитектор','Ricochet Architect','Seken Top Mimarı'],
+  chapter:['Глава','Chapter','Bölüm'],level:['Уровень','Level','Seviye'],
+  forest:['Лес','Forest','Orman'],lava:['Лава','Lava','Lav'],
+  glacier:['Ледники','Glaciers','Buzullar'],desert:['Пустыня','Desert','Çöl'],
+  balls:['Шары','Balls','Toplar'],fifo:['Призмы','Prisms','Prizmalar'],
+  pause:['Пауза','Pause','Duraklat'],resume:['Продолжить','Resume','Devam et'],
+  undo:['Отмена','Undo','Geri al'],restart:['Рестарт','Restart','Yenile'],
+  hint:['Подсказка','Hint','İpucu'],super:['Супер-шар','Super ball','Süper top'],
+  sound:['Звук','Sound','Ses'],on:['Вкл','On','Açık'],off:['Выкл','Off','Kapalı'],
+  map:['Карта уровней','Level map','Seviyeler'],back:['Назад','Back','Geri'],
+  win:['Победа!','Victory!','Zafer!'],lose:['Шары закончились','Out of balls','Top kalmadı'],
+  next:['Дальше','Next','İleri'],complete:['Все главы пройдены!','All chapters clear!','Tüm bölümler bitti!'],
+  noHint:['Попробуйте отменить ход','Try undoing a shot','Bir atışı geri almayı dene'],
+  noAd:['Видео недоступно','Video unavailable','Video kullanılamıyor'],
+  ad:['За видео','Watch video','Video izle'],stars:['Звёзды','Stars','Yıldızlar'],
+  locked:['Закрыто','Locked','Kilitli']
+}
+export const languages=['ru','en','tr']
+export function translate(lang) {
+  const idx=languages.indexOf(lang)
+  return {
+    ...Object.fromEntries(Object.entries(words).map(([k,v])=>[k,v[idx<0?1:idx]])),
+    mult:n=>'×'+n, boost:'+1', portal_a:'A', portal_b:'B'
+  }
+}
