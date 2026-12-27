@@ -1,13 +1,13 @@
-import { RAD, MIN_ANGLE, MAX_ANGLE } from './core/constants.mjs?v=6'
-import { levels } from './core/levels.mjs?v=6'
-import { initialState, simulateShot, isMob } from './core/sim.mjs?v=6'
-import { Platform, readSave, writeSave } from './sdk/yandex.js?v=6'
-import { Sound } from './audio/sound.js?v=6'
-import { AssetManager } from './render/assets.js?v=6'
-import { Renderer } from './render/renderer.js?v=6'
-import { Hud } from './ui/hud.js?v=6'
-import { translate, languages } from './ui/i18n.js?v=6'
-import { requestAngle } from './ui/hint.js?v=6'
+import { RAD, MIN_ANGLE, MAX_ANGLE } from './core/constants.mjs?v=8'
+import { levels } from './core/levels.mjs?v=8'
+import { initialState, simulateShot, isMob } from './core/sim.mjs?v=8'
+import { Platform, readSave, writeSave } from './sdk/yandex.js?v=8'
+import { Sound } from './audio/sound.js?v=8'
+import { AssetManager } from './render/assets.js?v=8'
+import { Renderer } from './render/renderer.js?v=8'
+import { Hud } from './ui/hud.js?v=8'
+import { translate, languages } from './ui/i18n.js?v=8'
+import { requestAngle } from './ui/hint.js?v=8'
 
 const canvas=document.querySelector('#arena')
 const assets=new AssetManager(),sound=new Sound(),sdk=new Platform(),save=readSave()
@@ -18,6 +18,10 @@ let lang=save.language ?? 'ru', txt=translate(lang), last=0
 let drag=null, away=false, advertising=false, previousMenu=null
 const model={
   mode:null, busy:false, superBall:false,
+  // A hybrid laptop can have touch points while the primary pointer is a mouse.
+  touch:matchMedia('(pointer:coarse)').matches ||
+    (navigator.maxTouchPoints>0 && !matchMedia('(pointer:fine)').matches),
+  get pressed(){return drag?.target.id},
   get mouseHeld(){return drag?.mouse},
   get canUndo(){return history.length>0},
   get locked(){return !!(drag || this.busy || this.flight || this.victoryPending)}
@@ -45,10 +49,15 @@ function language(l){
 }
 function guide(){
   model.guide=null
-  if(model.state.id!==1 || model.superBall || model.hint || drag || model.flight || model.victoryPending || model.mode)return
-  const side=model.state.prisms.find(p=>p.id==='16:R' || p.id==='56:L')
-  model.angle=(side?(side.id==='16:R'?117:63):model.state.hintAngle)*RAD
-  model.guide=simulateShot(model.state,model.angle)
+  if(model.aim || model.hint || model.locked || model.mode)return
+  if(model.state.id===1 && !model.superBall){
+    const side=model.state.prisms.find(p=>p.id==='16:R' || p.id==='56:L')
+    model.angle=(side?(side.id==='16:R'?117:63):model.state.hintAngle)*RAD
+  } else if(!model.touch){
+    return
+  }
+  // Keep the default trajectory distinct from an angle chosen by the player.
+  model.guide=simulateShot(model.state,model.angle,{superBall:model.superBall})
 }
 async function loadArt(){
   if(await assets.load(model.state)){
@@ -71,6 +80,7 @@ function undo(){
   save.stock=lastShot.stock;writeSave(save)
   renderer.effects.clear()
   Object.assign(model,{...lastShot,mode:null,aim:null,hint:null})
+  if(model.touch)preview(lastShot.angle)
   guide();refresh()
 }
 async function reward(){
@@ -88,14 +98,15 @@ async function bonus(key){
       if(!await reward())return
       const angle=await requestAngle(model.state,model.superBall)
       if(angle===null){hud.toast(txt.noHint);return}
-      model.angle=angle*RAD
-      model.hint=simulateShot(model.state,model.angle,{superBall:model.superBall})
+      if(!model.aim)model.angle=angle*RAD
+      model.hint=simulateShot(model.state,angle*RAD,{superBall:model.superBall})
     } else {
       if(!save.stock){
         if(!await reward())return
         save.stock=1; writeSave(save)
       }
       model.superBall=!model.superBall
+      if(model.aim)model.aim=simulateShot(model.state,model.angle,{superBall:model.superBall})
       if(model.hint)model.hint=simulateShot(model.state,model.hint.events[0].angleRad,{superBall:model.superBall})
     }
   } finally {model.busy=false;guide();refresh()}
@@ -106,6 +117,15 @@ function action(key,value){
   if(model.busy || drag)return
   if((model.flight || model.victoryPending) && !['pause','resume','map','select','back','language','sound'].includes(key))return
   switch(key){
+    case 'aimLeft':
+    case 'aimRight':
+      if(!model.mode){model.guide=null;nudge(key,.1)}
+      return
+    case 'fire': {
+      const shot=model.aim || model.hint || model.guide
+      if(shot && !model.mode && !away && !document.hidden)fire(shot)
+      return
+    }
     case 'pause': if(!model.mode)model.mode='pause';break
     case 'resume': model.mode=null;break
     case 'sound': save.userMute=!save.userMute;writeSave(save);break
@@ -187,60 +207,95 @@ function play(dt){
   guide();refresh()
 }
 
-canvas.addEventListener('pointerdown',e=>{
-  if(model.locked || model.mode || e.button!==0 || !e.isPrimary)return
-  const mouse=e.pointerType==='mouse'
-  if(!mouse && renderer.fromCannon(e.clientX,e.clientY).y<0)return
-  canvas.setPointerCapture(e.pointerId)
-  drag={id:e.pointerId,mouse,x:e.clientX,y:e.clientY,angle:model.angle}
-  guide()
-  if(mouse)aim(e)
-  refresh()
-  sound.unlock()
-})
 function preview(angle){
   const next=Math.min(MAX_ANGLE*RAD,Math.max(MIN_ANGLE*RAD,angle))
   if(model.aim && model.angle===next)return
   model.angle=next
   model.aim=simulateShot(model.state,next,{superBall:model.superBall})
+  if(model.touch)hud.showAngle(next/RAD)
   canvas.dataset.aim='true'
 }
+function adjust(degrees){
+  preview(Math.round(degrees*10)/10*RAD)
+}
+function nudge(key,step){
+  adjust(model.angle/RAD+(key==='aimLeft'?step:-step))
+}
+function repeatNudge(count=0){
+  const step=count<8 ? .1 : count<20 ? .5 : 1
+  nudge(model.pressed,step)
+  drag.timer=setTimeout(()=>repeatNudge(count+1),count?55:330)
+}
+function start(e){
+  if(model.locked || model.mode || e.currentTarget.disabled || e.button!==0 || !e.isPrimary)return
+  const target=e.currentTarget
+  const mouse=target===canvas && e.pointerType==='mouse'
+  if(!mouse && !model.touch){model.touch=true;refresh()}
+  target.setPointerCapture(e.pointerId)
+  drag={id:e.pointerId,target,mouse,x:e.clientX,angle:model.angle,aim:model.aim}
+  if(target.id!=='fire')model.guide=null
+  if(target===canvas)aim(e)
+  if(target.id==='aimLeft' || target.id==='aimRight')repeatNudge()
+  hud.updateInput(model)
+  sound.unlock()
+}
 function aim(e){
-  if(e.pointerId!==drag?.id)return
-  const offset=renderer.fromCannon(e.clientX,e.clientY)
-  if(drag.mouse){
-    // Keep fine adjustments until the cursor actually moves, including on release.
-    if(drag.lastX===e.clientX && drag.lastY===e.clientY)return
-    drag.lastX=e.clientX
-    drag.lastY=e.clientY
-    const {x,y}=offset
-    if(y>=0 && Math.hypot(x,y)>.32)return preview(Math.atan2(y,x))
-    // At the pivot the angle is undefined. Keep the barrel steady until re-entry.
-  } else {
-    const x=e.clientX-drag.x, y=drag.y-e.clientY
-    if(offset.y>=0 && y>0 && Math.hypot(x,y)>=18)return preview(Math.atan2(y,x))
-    model.angle=drag.angle
+  if(e.pointerId!==drag?.id || drag.target!==canvas)return
+  // Ignore finger jitter and preserve keyboard corrections on a stationary mouse.
+  if(drag.lastX!==undefined){
+    const moved=Math.hypot(e.clientX-drag.lastX,e.clientY-drag.lastY)
+    if(drag.mouse ? moved===0 : moved<3)return
   }
+  drag.lastX=e.clientX
+  drag.lastY=e.clientY
+  const {x,y}=renderer.fromCannon(e.clientX,e.clientY)
+  if(y>=0 && Math.hypot(x,y)>(drag.mouse ? .32 : .55)){
+    const angle=Math.atan2(y,x)
+    return drag.mouse?preview(angle):adjust(angle/RAD)
+  }
+  if(!drag.mouse)return
   model.aim=null
   canvas.dataset.aim='false'
 }
-function cancel(){
+function finish(restore){
   if(!drag)return
-  const {id,angle}=drag
-  drag=null;model.angle=angle;model.aim=null
-  if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id)
-  guide();refresh()
+  const {id,angle,aim,target,timer}=drag
+  clearTimeout(timer)
+  drag=null
+  if(restore){model.angle=angle;model.aim=aim}
+  if(target.hasPointerCapture(id))target.releasePointerCapture(id)
+  guide()
+  canvas.dataset.aim=!!model.aim
+  hud.updateInput(model)
 }
+function cancel(){finish(true)}
 canvas.addEventListener('pointermove',aim)
-canvas.addEventListener('pointerup',e=>{
-  if(drag?.id!==e.pointerId)return
-  aim(e)
-  if(!model.aim){cancel();return}
-  drag=null;fire(model.aim)
+document.querySelector('#angle').addEventListener('pointermove',e=>{
+  if(e.pointerId===drag?.id && drag.target===e.currentTarget){
+    adjust(drag.angle/RAD+(drag.x-e.clientX)*.1)
+  }
 })
-for(const type of ['pointercancel','lostpointercapture'])canvas.addEventListener(type,e=>{
-  if(e.pointerId===drag?.id)cancel()
-})
+for(const target of [canvas,...document.querySelectorAll('#controls button,#angle')]){
+  target.addEventListener('pointerdown',start)
+  target.addEventListener('pointerup',e=>{
+    if(drag?.id!==e.pointerId || drag.target!==target)return
+    if(target.id==='fire'){
+      const inside=document.elementFromPoint(e.clientX,e.clientY)===target
+      finish(false)
+      if(inside)action('fire')
+      return
+    }
+    // Touch keeps the last visible trajectory. Only the fire button spends a ball.
+    if(!drag.mouse){finish(false);return}
+    aim(e)
+    if(!model.aim){cancel();return}
+    drag=null;fire(model.aim)
+  })
+  for(const type of ['pointercancel','lostpointercapture'])target.addEventListener(type,e=>{
+    if(e.pointerId===drag?.id)cancel()
+  })
+}
+window.addEventListener('resize',cancel)
 document.addEventListener('contextmenu',e=>e.preventDefault())
 document.addEventListener('keydown',e=>{
   if(e.altKey || e.ctrlKey || e.metaKey)return

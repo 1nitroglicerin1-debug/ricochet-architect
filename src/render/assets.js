@@ -1,4 +1,4 @@
-import { CHAPTERS } from '../core/constants.mjs?v=6'
+import { CHAPTERS } from '../core/constants.mjs?v=8'
 
 const ui=['btn_undo','btn_hint','btn_super','btn_restart','btn_pause','star_full','star_empty','ad_badge'].map(k=>'ui/'+k)
 const objects=['bomb','fragile_block','energy_orb','portal_a','portal_b','ice_mirror']
@@ -14,7 +14,7 @@ export const manifest=[
   ...CHAPTERS.flatMap(id=>[...chapter(id),'bg/bg_'+id,'bg/bg_'+id+'_mobile'])
 ].map(key=>key+'.webp')
 
-export const assetVersion=6
+export const assetVersion=8
 const root = new URL('../../assets/',import.meta.url)
 async function readManifest() {
   try {

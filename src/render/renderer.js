@@ -1,10 +1,10 @@
-import { Effects } from './effects.js?v=6'
-import { projectile } from './assets.js?v=6'
-import { biomes } from '../themes/biomes.mjs?v=6'
-import { surface,prism,entity,cannon,badge,muzzle } from './art.js?v=6'
-import { oval,poly,glow,spark } from './draw.js?v=6'
-import { scenery } from './scenery.js?v=6'
-import { WIDTH,HEIGHT,cannonX,cannonY } from '../core/constants.mjs?v=6'
+import { Effects } from './effects.js?v=8'
+import { projectile } from './assets.js?v=8'
+import { biomes } from '../themes/biomes.mjs?v=8'
+import { surface,prism,entity,cannon,badge,muzzle } from './art.js?v=8'
+import { oval,poly,glow,spark } from './draw.js?v=8'
+import { scenery } from './scenery.js?v=8'
+import { WIDTH,HEIGHT,cannonX,cannonY } from '../core/constants.mjs?v=8'
 
 const hue=(p,m)=>m===1?p.beam:m===2?'#29f1f0':m===3?'#fb75ff':'#fff352'
 
@@ -129,10 +129,10 @@ export class Renderer {
     cannon(c,id,p,assets,angle,kick,superBall)
     if(flight)beam(c,p,flight.shot,'flight',flight.distance,time,unit,txt,start,assets.get('ui/'+projectile(id)))
     else {
-      if(hint)beam(c,p,hint,'hint',Infinity,time,unit,txt,start)
+      if(hint && hint.events[0].angleRad!==aim?.events[0].angleRad)beam(c,p,hint,'hint',Infinity,time,unit,txt,start)
       if(aim || guide)beam(c,p,aim || guide,'preview',Infinity,time,unit,txt,start)
     }
-    if(guide)tutorial(c,angle,time)
+    if(guide && state.id===1 && !superBall)tutorial(c,angle,time)
     this.effects.draw(c)
     c.restore()
     if(!canvas.dataset.painted)canvas.dataset.painted=String(performance.now())

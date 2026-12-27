@@ -1,7 +1,7 @@
-import { projectile } from '../render/assets.js?v=6'
-import { languages } from './i18n.js?v=6'
-import { oval,rect,poly,grad,spark } from '../render/draw.js?v=6'
-import { CHAPTERS } from '../core/constants.mjs?v=6'
+import { projectile } from '../render/assets.js?v=8'
+import { languages } from './i18n.js?v=8'
+import { oval,rect,poly,grad,spark } from '../render/draw.js?v=8'
+import { CHAPTERS, RAD } from '../core/constants.mjs?v=8'
 
 const $=s=>document.querySelector(s)
 function el(tag,parent,text){
@@ -72,23 +72,68 @@ function icon(node,key,assets,txt){
   }
 }
 
+// A swipe can suppress the next synthetic click on mobile. Use the captured
+// touch release once, keeping normal mouse and assistive clicks intact.
+function bindHudButton(btn,activate){
+  let touchId=null
+  btn.onpointerdown=e=>{
+    if(!e.isPrimary || e.button!==0 || btn.disabled)return
+    touchId=e.pointerType==='mouse'?null:e.pointerId
+    if(touchId!==null)btn.setPointerCapture(touchId)
+  }
+  btn.onpointerup=e=>{
+    if(e.pointerId!==touchId || btn.disabled || !btn.hasPointerCapture(e.pointerId))return
+    if(btn.contains(document.elementFromPoint(e.clientX,e.clientY)))activate()
+  }
+  btn.onclick=e=>{if(touchId===null || e.detail===0)activate()}
+}
+
 export class Hud {
   buttons={}
   constructor(assets,action){
     this.assets=assets;this.action=action
+    this.angle=$('#angle')
+    for(const key of ['fire','aimLeft','aimRight']){
+      // Pointer input is handled on press/release. Keep keyboard and assistive clicks.
+      $('#'+key).onclick=e=>{if(e.detail===0)action(key)}
+    }
     for(const key of ['pause','undo','hint','super','restart']){
       const btn=key==='pause'?$('#pause'):el('button',$('#actions'))
       btn.id=key
-      btn.onclick=()=>action(key)
+      bindHudButton(btn,()=>action(key))
       this.buttons[key]=btn
     }
   }
+  showAngle(degrees){
+    const value=degrees.toFixed(1)+'°'
+    this.angle.textContent=document.documentElement.lang==='en'?value:value.replace('.',',')
+  }
+  updateInput(model){
+    const {mode,locked,canUndo,pressed}=model
+    for(const [key,btn] of Object.entries(this.buttons)){
+      btn.disabled=!!mode || (key==='pause'?model.busy:locked) || (key==='undo' && !canUndo)
+    }
+    if(!model.touch)return
+    this.showAngle(model.angle/RAD)
+    for(const key of ['fire','aimLeft','aimRight']){
+      $('#'+key).disabled=!!mode || (locked && pressed!==key)
+    }
+  }
   update(model,save,txt,lang) {
-    const {state:s,mode,locked,superBall,canUndo}=model
+    const {state:s,mode,superBall}=model
     if(mode || lang!==document.documentElement.lang)$('#toast').hidden=true
     document.documentElement.lang=lang;document.title=txt.title
     const frame=this.assets.get('frames/frame_'+s.chapterId)
     const main=$('main')
+    main.classList.toggle('touch',model.touch)
+    $('#controls').hidden=!model.touch
+    this.updateInput(model)
+    if(model.touch){
+      $('#fire').textContent=txt.fire
+      for(const key of ['aimLeft','aimRight']){
+        $('#'+key).setAttribute('aria-label',txt[key])
+      }
+    }
     main.dataset.biome=s.chapterId
     main.classList.toggle('framed',!!frame)
     if(frame)main.style.setProperty('--frame','url("'+frame.src+'")')
@@ -105,7 +150,6 @@ export class Hud {
     $('#stars').title=txt.stars
     for(let i=0;i<3;i++)icon(el('canvas',$('#stars')),i<stars?'star_full':'star_empty',this.assets,txt)
     for(const [key,btn] of Object.entries(this.buttons)){
-      btn.disabled=!!mode || (key==='pause'?model.busy:locked) || (key==='undo' && !canUndo)
       btn.replaceChildren()
       btn.classList.toggle('sprite',!!this.assets.get('ui/btn_'+key))
       icon(el('canvas',btn),'btn_'+key,this.assets,txt)

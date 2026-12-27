@@ -51,7 +51,7 @@ class Server(SimpleHTTPRequestHandler):
 
 
 def smoke(browser, url, w, h, out):
-    mobile = w < 600
+    mobile = w < 1000
     ctx = browser.new_context(viewport=dict(width=w, height=h), has_touch=mobile,
                               is_mobile=mobile, device_scale_factor=3 if mobile else 1)
     page = ctx.new_page()
@@ -99,8 +99,13 @@ def smoke(browser, url, w, h, out):
     sdk = page.evaluate('window.sdkTime')
     assert first < sdk
     assert page.evaluate('counts.ready===1 && counts.start===1 && !counts.stop')
-    assert page.locator('main button:visible').count() == 5
-    assert page.locator('#actions').bounding_box()['y']+page.locator('#actions').bounding_box()['height'] <= h-(60 if mobile else 0)
+    assert page.locator('main button:visible').count() == (8 if mobile else 5)
+    if mobile:
+        controls = page.locator('#controls').bounding_box()
+        assert controls['y']+controls['height'] <= h-(60 if h>w else 0)
+        for key in ['fire', 'aimLeft', 'aimRight', 'pause']:
+            button = page.locator('#'+key).bounding_box()
+            assert min(button['width'],button['height']) >= 44, (key,button)
 
     def layout():
         overflow = page.evaluate("""() => {
@@ -151,7 +156,7 @@ def smoke(browser, url, w, h, out):
     def pointer(kind, a=x, b=y):
         if mobile:
             session.send('Input.dispatchTouchEvent', dict(type='touch'+kind,
-                         touchPoints=[] if kind == 'End' else [dict(x=a, y=b)]))
+                         touchPoints=[] if kind in ('End','Cancel') else [dict(x=a, y=b)]))
         else:
             page.mouse.move(a, b)
             if kind == 'Start':
@@ -159,28 +164,68 @@ def smoke(browser, url, w, h, out):
             if kind == 'End':
                 page.mouse.up()
 
+    def check_angle(degrees, tolerance=.2):
+        page.wait_for_function('([d,t])=>Math.abs(window.barrelAngle-d)<t',
+                               arg=[degrees, tolerance])
+
     def gesture(cancel=None):
         angle = math.radians(63)
-        ox, oy = (x, y) if mobile else (cx, cy)
-        a, b = ox + 172*math.cos(angle), oy - 172*math.sin(angle)
+        length = min(172, box['width']*.85)
+        a, b = cx + length*math.cos(angle), cy - length*math.sin(angle)
         pointer('Start')
         pointer('Move', a, b)
         wait('aim', 'true')
         assert page.locator('#actions button:disabled').count() == 4
         if cancel:
-            a, b = (x, y) if cancel == 'start' else (x, box['y']+box['height']*.97)
+            a, b = x, box['y']+box['height']*.97
             pointer('Move', a, b)
             wait('aim', 'false')
         pointer('End', a, b)
+        if mobile:
+            check_angle(63,.4)
+            wait('flight', 'false')
+            wait('aim', 'true')
+            page.locator('#fire').tap()
         wait('flight', 'false')
 
     if mobile:
-        gesture('start')
+        # A tap aims from the barrel. Lifting, fine tuning and cancellation cost nothing.
+        page.touchscreen.tap(cx, cy-140)
+        wait('aim','true')
+        check_angle(90)
+        page.locator('#aimLeft').tap()
+        check_angle(90.1,.05)
+        page.locator('#aimRight').tap()
+        check_angle(90,.05)
+        dial = page.locator('#angle').bounding_box()
+        dx,dy = dial['x']+dial['width']/2, dial['y']+dial['height']/2
+        pointer('Start',dx,dy)
+        pointer('Move',dx+40,dy)
+        pointer('End')
+        check_angle(86)
+        for active in (True,False):
+            page.locator('#super').tap()
+            assert ('active' in page.locator('#super').get_attribute('class')) == active
+            check_angle(86,.05)
+        pointer('Start',cx-60,cy-60)
+        check_angle(135,.5)
+        pointer('Cancel')
+        check_angle(86)
+        arrow = page.locator('#aimLeft').bounding_box()
+        pointer('Start',arrow['x']+20,arrow['y']+20)
+        page.wait_for_function('window.barrelAngle>86.25')
+        pointer('Cancel')
+        check_angle(86,.05)
+        fire = page.locator('#fire').bounding_box()
+        pointer('Start',fire['x']+30,fire['y']+20)
+        pointer('Move',cx,cy-90)
+        pointer('End')
+        check_angle(86,.05)
+        wait('balls', 4)
+        click('pause')
+        click('resume')
+        check_angle(86)
     else:
-        def check_angle(degrees, tolerance=.2):
-            page.wait_for_function('([d,t])=>Math.abs(window.barrelAngle-d)<t',
-                                   arg=[degrees, tolerance])
-
         # Press without moving. Cross the original press point in both directions.
         pointer('Start', cx, cy-200)
         wait('aim', 'true')
@@ -221,7 +266,7 @@ def smoke(browser, url, w, h, out):
         wait('balls', 3)
         click('undo')
         wait('balls', 4)
-    gesture('bottom')
+        gesture('bottom')
     wait('balls', 4)
     gesture()
     wait('balls', 3)
@@ -233,6 +278,8 @@ def smoke(browser, url, w, h, out):
     wait('prisms', 0)
     click('hint')
     wait('hint', 'true')
+    if mobile:
+        check_angle(63,.4)
     gesture()
     wait('hint', 'false')
     click('restart')
@@ -349,7 +396,7 @@ def main():
         with sync_playwright() as pw:
             browser = pw.chromium.launch()
             decoded = set()
-            for w,h in [(360,640), (390,844), (1280,720), (1920,1080)]:
+            for w,h in [(360,640), (390,844), (740,360), (1280,720), (1920,1080)]:
                 decoded.update(smoke(browser, f'http://127.0.0.1:{server.server_port}/', w,h,out))
             assert decoded == FILES and len(decoded) == 68
             print('PASS 68/68 WebP, portrait and landscape backgrounds')
