@@ -1,7 +1,7 @@
-import { oval,rect,poly,grad,glow,seedRandom,spark } from './draw.js?v=8'
-import { nineSlice } from './assets.js?v=8'
-import { exposedFaces,polygon } from '../core/sim.mjs?v=8'
-import { cannonX,cannonY,RADIUS } from '../core/constants.mjs?v=8'
+import { oval,rect,poly,grad,glow,seedRandom,spark } from './draw.js?v=9'
+import { nineSlice } from './assets.js?v=9'
+import { exposedFaces,polygon } from '../core/sim.mjs?v=9'
+import { cannonX,cannonY,RADIUS } from '../core/constants.mjs?v=9'
 
 const ink='#0b2431', gold=['#fff5b0','#ffbe32','#ac5719']
 function jewel(c,x,y,size,color) {

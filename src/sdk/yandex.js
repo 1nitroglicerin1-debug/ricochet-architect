@@ -14,16 +14,27 @@ export function writeSave(data){
   try {localStorage.setItem(KEY,JSON.stringify(data))} catch {}
 }
 
+// Watchdogs: a silent SDK must never freeze the game behind an ad.
+const REWARD_TIMEOUT=90000
+const FULLSCREEN_TIMEOUT=45000
+
+// Fallback when /sdk.js is missing. It never fakes a shown ad impression.
 const mock={
   features:{LoadingAPI:{ready(){}},GameplayAPI:{start(){},stop(){}}},
-  adv:{showRewardedVideo({callbacks:c}){c.onOpen();c.onRewarded();c.onClose()}}
+  on(){},
+  adv:{
+    showRewardedVideo({callbacks:c}){c.onOpen();c.onRewarded();c.onClose()},
+    showFullscreenAdv({callbacks:c}){c?.onClose?.()}
+  }
 }
 
 export class Platform {
   playing=false
   requested=false
-  init(onLanguage) {
+  bannerPref=null
+  init(onLanguage,onPlatformPause) {
     if(this.connected)return this.connected
+    this.onPlatformPause=onPlatformPause
     const connect=async()=>{
       if(!globalThis.YaGames)await new Promise(resolve=>{
         const script=document.querySelector('script[src="/sdk.js"]')
@@ -36,6 +47,7 @@ export class Platform {
       const fallback=()=>{
         this.sdk=mock
         this.gameplay(this.requested)
+        this.applyBanner()
         resolve()
       }
       const timer=setTimeout(fallback,3000)
@@ -47,12 +59,20 @@ export class Platform {
         if(language)onLanguage(language)
         this.playing=false
         this.sdk=sdk
+        this.bindPlatformEvents(sdk)
+        this.applyBanner()
         sdk.features?.LoadingAPI?.ready()
         this.gameplay(this.requested)
         resolve()
       },()=>{clearTimeout(timer);fallback()})
     })
     return this.connected
+  }
+  bindPlatformEvents(sdk) {
+    try {
+      sdk.on?.('game_api_pause',()=>this.onPlatformPause?.(true))
+      sdk.on?.('game_api_resume',()=>this.onPlatformPause?.(false))
+    } catch { /* Platform events are optional outside Yandex Games. */ }
   }
   gameplay(active) {
     this.requested=active
@@ -61,18 +81,70 @@ export class Platform {
     this.sdk.features?.GameplayAPI?.[active?'start':'stop']()
   }
   async reward(onOpen) {
-    if(!this.sdk)await this.connected
+    if(!this.sdk && this.connected)await this.connected
     return new Promise(resolve=>{
-      let granted=false,closed=false
-      const finish=ok=>{closed=true;resolve(ok)}
+      let granted=false,settled=false,timer=0
+      const finish=ok=>{
+        if(settled)return
+        settled=true
+        clearTimeout(timer)
+        resolve(ok)
+      }
+      timer=setTimeout(()=>finish(false),REWARD_TIMEOUT)
       try {
-        this.sdk.adv.showRewardedVideo({callbacks:{
-          onOpen:()=>{if(!closed)onOpen()},
+        const adv=this.sdk?.adv
+        if(typeof adv?.showRewardedVideo!=='function'){finish(false);return}
+        const pending=adv.showRewardedVideo({callbacks:{
+          onOpen:()=>{if(!settled)onOpen?.()},
           onRewarded:()=>{granted=true},
           onClose:()=>finish(granted),
-          onError:()=>finish(false)
+          onError:()=>finish(false),
+          onOffline:()=>finish(false)
         }})
+        if(typeof pending?.catch==='function')pending.catch(()=>finish(false))
       } catch {finish(false)}
     })
+  }
+  async fullscreen(onOpen) {
+    if(!this.sdk && this.connected)await this.connected
+    return new Promise(resolve=>{
+      let opened=false,settled=false,timer=0
+      const finish=()=>{
+        if(settled)return
+        settled=true
+        clearTimeout(timer)
+        resolve(opened)
+      }
+      timer=setTimeout(finish,FULLSCREEN_TIMEOUT)
+      try {
+        const adv=this.sdk?.adv
+        if(typeof adv?.showFullscreenAdv!=='function'){finish();return}
+        const pending=adv.showFullscreenAdv({callbacks:{
+          onOpen:()=>{if(settled)return;opened=true;onOpen?.()},
+          onClose:finish,
+          onError:finish,
+          onOffline:finish
+        }})
+        if(typeof pending?.catch==='function')pending.catch(finish)
+      } catch {finish()}
+    })
+  }
+  showBanner(){this.bannerPref=true;return this.applyBanner()}
+  hideBanner(){this.bannerPref=false;return this.applyBanner()}
+  async applyBanner() {
+    const want=this.bannerPref
+    if(want===null)return false
+    try {
+      if(!this.sdk && this.connected)await this.connected
+      if(want!==this.bannerPref)return false
+      const adv=this.sdk?.adv
+      if(typeof adv?.getBannerAdvStatus!=='function')return false
+      await Promise.resolve(adv.getBannerAdvStatus()).catch(()=>null)
+      if(want!==this.bannerPref)return false
+      const method=want?'showBannerAdv':'hideBannerAdv'
+      if(typeof adv[method]!=='function')return false
+      await Promise.resolve(adv[method]()).catch(()=>null)
+      return true
+    } catch {return false}
   }
 }

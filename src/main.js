@@ -1,13 +1,13 @@
-import { RAD, MIN_ANGLE, MAX_ANGLE } from './core/constants.mjs?v=8'
-import { levels } from './core/levels.mjs?v=8'
-import { initialState, simulateShot, isMob } from './core/sim.mjs?v=8'
-import { Platform, readSave, writeSave } from './sdk/yandex.js?v=8'
-import { Sound } from './audio/sound.js?v=8'
-import { AssetManager } from './render/assets.js?v=8'
-import { Renderer } from './render/renderer.js?v=8'
-import { Hud } from './ui/hud.js?v=8'
-import { translate, languages } from './ui/i18n.js?v=8'
-import { requestAngle } from './ui/hint.js?v=8'
+import { RAD, MIN_ANGLE, MAX_ANGLE } from './core/constants.mjs?v=9'
+import { levels } from './core/levels.mjs?v=9'
+import { initialState, simulateShot, isMob } from './core/sim.mjs?v=9'
+import { Platform, readSave, writeSave } from './sdk/yandex.js?v=9'
+import { Sound } from './audio/sound.js?v=9'
+import { AssetManager } from './render/assets.js?v=9'
+import { Renderer } from './render/renderer.js?v=9'
+import { Hud } from './ui/hud.js?v=9'
+import { translate, languages } from './ui/i18n.js?v=9'
+import { requestAngle } from './ui/hint.js?v=9'
 
 const canvas=document.querySelector('#arena')
 const assets=new AssetManager(),sound=new Sound(),sdk=new Platform(),save=readSave()
@@ -15,7 +15,19 @@ const renderer=new Renderer(canvas,document.querySelector('#scene'),assets)
 const hud=new Hud(assets,action)
 const history=[]
 let lang=save.language ?? 'ru', txt=translate(lang), last=0
-let drag=null, away=false, advertising=false, previousMenu=null
+let drag=null, away=false, advertising=false, previousMenu=null, platformPaused=false
+// Interstitials live only in the pauses between levels and never back to back.
+const INTERSTITIAL_COOLDOWN_MS=90000
+const REWARD_GUARD_MS=45000
+const INTERSTITIAL_KEY='ricochet-architect-interstitial'
+let lastRewardedAt=0, interstitialBusy=false, lastInterstitialAt=readInterstitialClock()
+function readInterstitialClock(){
+  try {return Number(sessionStorage.getItem(INTERSTITIAL_KEY))||0} catch {return 0}
+}
+function markInterstitial(){
+  lastInterstitialAt=Date.now()
+  try {sessionStorage.setItem(INTERSTITIAL_KEY,String(lastInterstitialAt))} catch {}
+}
 const model={
   mode:null, busy:false, superBall:false,
   // A hybrid laptop can have touch points while the primary pointer is a mouse.
@@ -38,9 +50,41 @@ function refresh(){
   sync()
 }
 function sync(){
-  const blocked=away || document.hidden || advertising
+  const blocked=away || document.hidden || advertising || platformPaused
   sound.mute(save.userMute || blocked || (!!model.mode && model.mode!=='win'))
   sdk.gameplay(!blocked && !model.mode)
+}
+
+// A platform ad pause must also silence flight and effects in the frame loop.
+function isPaused(){return away || document.hidden || advertising || platformPaused}
+
+// Sticky banner only where it cannot squeeze the board: narrow landscape phones lose it.
+function layoutBanner(){
+  if(innerHeight>=520)sdk.showBanner()
+  else sdk.hideBanner()
+}
+
+// Close the panel and let the ad block the screen before the flow continues.
+async function breakFlow(show,next){
+  model.mode=null;previousMenu=null;refresh()
+  await show()
+  next()
+}
+
+// Interstitial at a real break, guarded by a cooldown and a rewarded-video pause.
+async function maybeShowInterstitial(trigger){
+  if(interstitialBusy)return false
+  const now=Date.now()
+  if(now-lastInterstitialAt<INTERSTITIAL_COOLDOWN_MS)return false
+  if(now-lastRewardedAt<REWARD_GUARD_MS)return false
+  interstitialBusy=true
+  advertising=true;model.busy=true;sync()
+  try {
+    return await sdk.fullscreen(()=>{markInterstitial();sync()})
+  } finally {
+    interstitialBusy=false
+    advertising=false;model.busy=false;sync();refresh()
+  }
 }
 function language(l){
   lang=languages.includes(l)?l:'en'
@@ -87,7 +131,8 @@ async function reward(){
   advertising=true;sync()
   try {
     const ok=await sdk.reward(()=>{advertising=true;sync()})
-    if(!ok)hud.toast(txt.noAd)
+    if(ok)lastRewardedAt=Date.now()
+    else hud.toast(txt.noAd)
     return ok
   } finally {advertising=false;sync()}
 }
@@ -123,7 +168,7 @@ function action(key,value){
       return
     case 'fire': {
       const shot=model.aim || model.hint || model.guide
-      if(shot && !model.mode && !away && !document.hidden)fire(shot)
+      if(shot && !model.mode && !isPaused())fire(shot)
       return
     }
     case 'pause': if(!model.mode)model.mode='pause';break
@@ -133,9 +178,21 @@ function action(key,value){
     case 'map': previousMenu=model.mode;model.mode='map';break
     case 'back': model.mode=previousMenu;break
     case 'select': if(value<=save.unlockedLevel)enter(value);return
-    case 'next': enter(model.state.id+1);return
+    case 'next': {
+      const target=model.state.id+1
+      // No ad after the very first level: the player is still learning the rules.
+      if(target>=3)breakFlow(()=>maybeShowInterstitial('next'),()=>enter(target))
+      else enter(target)
+      return
+    }
     case 'retry':
-    case 'restart': enter(model.state.id);return
+    case 'restart': {
+      const id=model.state.id
+      // A stray restart click before the first shot must not trigger an ad.
+      if(id>=2 && history.length)breakFlow(()=>maybeShowInterstitial(key),()=>enter(id))
+      else enter(id)
+      return
+    }
     case 'retryUndo':
     case 'undo': undo();return
     case 'hint':
@@ -330,7 +387,7 @@ document.addEventListener('visibilitychange',focusChange)
 function frame(now){
   const dt=last?Math.max(0,Math.min(.05,(now-last)/1000)):0
   last=now
-  const active=!document.hidden && !away && !advertising && !model.mode
+  const active=!isPaused() && !model.mode
   if(active){
     renderer.effects.advance(dt)
     if(model.flight)play(dt)
@@ -341,4 +398,7 @@ function frame(now){
 }
 enter(1)
 frame(performance.now())
-sdk.init(l=>{if(!save.language)language(l)})
+layoutBanner()
+window.addEventListener('resize',layoutBanner)
+window.addEventListener('orientationchange',layoutBanner)
+sdk.init(l=>{if(!save.language)language(l)},paused=>{platformPaused=paused;focusChange()})

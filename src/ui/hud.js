@@ -1,7 +1,7 @@
-import { projectile } from '../render/assets.js?v=8'
-import { languages } from './i18n.js?v=8'
-import { oval,rect,poly,grad,spark } from '../render/draw.js?v=8'
-import { CHAPTERS, RAD } from '../core/constants.mjs?v=8'
+import { projectile } from '../render/assets.js?v=9'
+import { languages } from './i18n.js?v=9'
+import { oval,rect,poly,grad,spark } from '../render/draw.js?v=9'
+import { CHAPTERS, RAD } from '../core/constants.mjs?v=9'
 
 const $=s=>document.querySelector(s)
 function el(tag,parent,text){
@@ -175,11 +175,6 @@ export class Hud {
     const button=(key,name=txt[key],parent=panel,value)=>{
       const b=el('button',parent,name)
       if(parent===panel)b.id=key
-      if((key==='resume' || key==='next') && this.assets.get('ui/ad_badge')){
-        const play=el('canvas',b)
-        icon(play,'ad_badge',this.assets,txt)
-        b.prepend(play)
-      }
       b.onclick=()=>this.action(key,value)
       return b
     }

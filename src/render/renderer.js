@@ -1,10 +1,10 @@
-import { Effects } from './effects.js?v=8'
-import { projectile } from './assets.js?v=8'
-import { biomes } from '../themes/biomes.mjs?v=8'
-import { surface,prism,entity,cannon,badge,muzzle } from './art.js?v=8'
-import { oval,poly,glow,spark } from './draw.js?v=8'
-import { scenery } from './scenery.js?v=8'
-import { WIDTH,HEIGHT,cannonX,cannonY } from '../core/constants.mjs?v=8'
+import { Effects } from './effects.js?v=9'
+import { projectile } from './assets.js?v=9'
+import { biomes } from '../themes/biomes.mjs?v=9'
+import { surface,prism,entity,cannon,badge,muzzle } from './art.js?v=9'
+import { oval,poly,glow,spark } from './draw.js?v=9'
+import { scenery } from './scenery.js?v=9'
+import { WIDTH,HEIGHT,cannonX,cannonY } from '../core/constants.mjs?v=9'
 
 const hue=(p,m)=>m===1?p.beam:m===2?'#29f1f0':m===3?'#fb75ff':'#fff352'
 
