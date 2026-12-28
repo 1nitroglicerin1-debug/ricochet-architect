@@ -1,7 +1,7 @@
-import { oval,rect,poly,grad,glow,seedRandom,spark } from './draw.js?v=10'
-import { nineSlice } from './assets.js?v=10'
-import { exposedFaces,polygon } from '../core/sim.mjs?v=10'
-import { WIDTH,HEIGHT,cannonX,cannonY,RADIUS } from '../core/constants.mjs?v=10'
+import { oval,rect,poly,grad,glow,seedRandom,spark } from './draw.js?v=11'
+import { nineSlice } from './assets.js?v=11'
+import { exposedFaces,polygon } from '../core/sim.mjs?v=11'
+import { WIDTH,HEIGHT,cannonX,cannonY,RADIUS } from '../core/constants.mjs?v=11'
 
 const ink='#0b2431', gold=['#fff5b0','#ffbe32','#ac5719']
 function jewel(c,x,y,size,color) {
@@ -40,128 +40,371 @@ function frame(c,p) {
   }
 }
 
-function rock(c,t,p,rnd) {
-  if(t.type==='wall' || t.type==='wedge'){
-    c.fillStyle=grad(c,0,1,[p.wall[1],p.wall[2]])
-    c.fillRect(0,0,1,1)
-    for(let i=0;i<6;i++) {
-      const x=.2+rnd()*.55,y=.3+rnd()*.42
-      rect(c,x,y,.04+rnd()*.086,.05,.022,i%2?'#ffffff24':'#061b312b')
+// The grain covers the entire board, independent of tile order, DPR and damage.
+let grain
+function stoneGrain(c) {
+  if(!grain){
+    grain=document.createElement('canvas')
+    grain.width=WIDTH*68; grain.height=HEIGHT*68
+    const g=grain.getContext('2d'), pixels=g.createImageData(grain.width,grain.height)
+    const rnd=seedRandom(417)
+    for(let i=0;i<pixels.data.length;i+=4){
+      const value=255*rnd()
+      pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=value
+      pixels.data[i+3]=255
     }
-    return
+    g.putImageData(pixels,0,0)
   }
-  const obs=t.type==='obsidian'
-  const a=obs?['#c889fb','#6b398e','#402658','#281c3b']:['#fff1a7','#efa657','#ae5835','#783224']
-  const shape=[.03,.16,.15,.035,.83,.035,.965,.16,.965,.87,.85,.968,.14,.968,.03,.845]
-  poly(c,shape,a[3],ink,.055)
-  const top=[.05,.14,.15,.045,.84,.045,.946,.15,.925,.683,.81,.82,.162,.82,.05,.72]
-  poly(c,top,grad(c,0,.9,[a[1],a[2]]),a[3],.025)
-  poly(c,[.05,.14,.15,.04,.84,.04,.946,.15,.835,.22,.59,.185,.49,.229,.176,.2,.05,.35],a[0])
-  poly(c,[.95,.16,.955,.84,.82,.94,.81,.82,.91,.65,.85,.39],a[2])
-  poly(c,[.08,.2,.18,.17,.13,.48,.075,.54],'#ffffff38')
-  if(obs) {
-    poly(c,[.18,.208,.47,.23,.85,.72,.56,.58,.34,.8],'#251b3b')
-    poly(c,[.47,.23,.83,.14,.73,.47],'#d881ff55')
-  } else {
-    for(const pts of [[.22,.03,.47,.29,.34,.54,.67,.67,.63,.94],[.34,.54,.18,.47,.03,.6],[.47,.29,.65,.33,.92,.14]])
-      poly(c,pts,null,a[3],.057)
-  }
-}
-
-function wallTexture(c,img,open) {
-  // A missing face is shared with the tile across that edge.
-  const hasTop=!open.has('T'),hasBottom=!open.has('B')
-  const hasLeft=!open.has('L'),hasRight=!open.has('R')
-  const cutX=img.width*.05,cutY=img.height*.05
-  const x=hasLeft?cutX:0,y=hasTop?cutY:0
-  const w=img.width-x-(hasRight?cutX:0),h=img.height-y-(hasBottom?cutY:0)
-  c.drawImage(img,x,y,w,h,0,0,1,1)
-}
-
-function bumper(c,f,metal) {
-  // Faces run clockwise. Local +y always points into the solid triangle.
-  const len=f.length
   c.save()
-  c.translate(f.x,f.y)
-  c.transform(-f.ny,f.nx,-f.nx,-f.ny,0,0)
-  poly(c,[0,0,len,0,len-.11,.11,.11,.11],grad(c,0,.11,metal))
-  poly(c,[.024,.016,len-.024,.016],null,'#fffceec9',.018)
-  for(const x of [.16,len-.16]){
-    oval(c,x,.057,.039,.039,metal[2])
-    oval(c,x,.053,.026,.026,grad(c,.026,.054,metal))
-    oval(c,x-.007,.044,.011,.009,'#fffdf4')
+  c.globalCompositeOperation='soft-light'
+  c.globalAlpha=.065
+  c.drawImage(grain,0,0,WIDTH,HEIGHT)
+  c.restore()
+}
+
+function masonry(c,stone,temple) {
+  const rnd=seedRandom(temple?501:63)
+  c.fillStyle=stone.bevel[3]
+  c.fillRect(0,0,WIDTH,HEIGHT)
+  // Courses cross cell boundaries. Each dressed stone has a cut lip and a worn corner.
+  for(let y=-.54;y<HEIGHT;){
+    const h=temple?.87:.72+rnd()*.55
+    for(let x=-rnd()*1.8;x<WIDTH;){
+      const w=temple?1.86:1.26+rnd()*1.23
+      const k=temple?.043:.04+rnd()*.094, cut=temple?0:rnd()*.14
+      c.save()
+      c.translate(x,y)
+      const slab=[.009,k,k,.009,w-k,.009,w-.009,.058,w-.009,h-k,
+        w-k,h-.009,.068+cut,h-.009,.009,h-.064]
+      poly(c,slab,grad(c,0,h,stone.face))
+      c.clip()
+      c.fillStyle=rnd()>.5?'#ffe9b518':'#54281b17'
+      c.fillRect(0,0,w,h)
+      poly(c,[0,0,w,0,w-.1,.042,k,.047,.048,k,.027,h,0,h],stone.bevel[0]+'87')
+      poly(c,[.01,h,w-.065,h-.053,w,.05,w,h],stone.bevel[3]+'73')
+      const a=w*rnd(), b=h*(.24+.52*rnd())
+      poly(c,[a-.95,b+.14,a+.4,b-.1,a+.61,b-.07,a-.19,b+.08],'#fff4bb14')
+      if(!temple){
+        const flaw=seedRandom(Math.round(530*x+1503*y))
+        const px=.22+flaw()*(w-.47),py=.16+flaw()*(h-.32)
+        poly(c,[px-.1,py+.036,px,py,px+.16,py+.009,px+.036,py+.049],'#68472c4d')
+        poly(c,[px-.1,py+.036,px+.036,py+.049,px+.16,py+.009],null,'#f9dba145',.017)
+        poly(c,[.018,h-.08-cut,.17+cut,h,.014,h],stone.bevel[2]+'99')
+        const s=.26+rnd()*(w-.55)
+        poly(c,[s,0,s+.22,0,s+.15,.065,s+.08,.08],stone.bevel[3]+'80')
+        poly(c,[s+.08,.08,s+.15,.065,s+.22,.014],null,'#f8d69c91',.018)
+      }
+      c.restore()
+      x+=w
+    }
+    y+=h
+  }
+}
+
+// Staggered world-space facets and branching, tapered inclusions in the stone.
+function crystal(c,stone,ice) {
+  const rnd=seedRandom(ice?984:802)
+  c.fillStyle=grad(c,0,HEIGHT,stone.face)
+  c.fillRect(0,0,WIDTH,HEIGHT)
+  const light=ice?'#e7ffff':'#ab8b83', dark=ice?'#1e70bb':'#1c151f'
+  let prev
+  for(let y=-1;y<HEIGHT+1.5;y+=1.17){
+    const row=[]
+    for(let x=-2;x<WIDTH+3;x+=1.28)row.push([x+rnd()*.83,y+rnd()*.74])
+    if(prev)for(let i=1;i<row.length;i++){
+      const a=prev[i-1],b=prev[i],d=row[i-1],e=row[i]
+      poly(c,[...a,...b,...d],rnd()>.5?light+'38':dark+'46')
+      poly(c,[...b,...e,...d],rnd()>.5?light+'13':dark+'21')
+      if(ice){
+        poly(c,[...b,...d,d[0]+.31,d[1]-.12],light+'48')
+        poly(c,[...b,...d],null,'#f6ffff73',.018)
+      }
+    }
+    prev=row
+  }
+  if(ice){
+    for(let x=-1;x<WIDTH+HEIGHT;x+=1.2+rnd()*2.2){
+      const w=.12+rnd()*.52
+      poly(c,[x,0,x+w,0,x+w-7,HEIGHT,x-7,HEIGHT],'#f4ffff38')
+      poly(c,[x-.09,0,x-.045,0,x-7.045,HEIGHT,x-7.09,HEIGHT],'#f4ffff69')
+    }
+  }
+  for(let y=-.6;y<HEIGHT;y+=1.59)for(let x=-.8;x<WIDTH;x+=1.91){
+    c.save()
+    c.translate(x+rnd()*1.26,y+rnd()*.87)
+    c.scale(rnd()>.5?1:-1,1)
+    const k=.3+rnd()*.37, dx=.13+k*.28
+    // Keep tips fine even when a vein ends in the middle of a facet.
+    const vein=[0,0,dx,k-.14,dx-.055,k,dx+.26,k+.29,dx+.18,k+.52,dx+.52,1.48]
+    const fork=[dx-.055,k,-.08,k+.12,-.17,k+.31,-.42,k+.45]
+    const line=grad(c,0,1.48,ice?
+      ['#f4ffff00','#f4ffffcf','#ffffff','#f4ffffac','#f4ffff00']:
+      ['#ff8a2b00','#ff8a2b','#ffb43c','#ff8a2b','#ff8a2b00'])
+    if(!ice){
+      poly(c,vein,null,grad(c,0,1.48,['#25151e00','#25151e','#25151e00']),.078)
+      c.shadowColor='#ff641a'
+      c.shadowBlur=c.getTransform().d*.115
+    }
+    poly(c,vein,null,line,ice?.018:.033)
+    poly(c,fork,null,grad(c,k,.45,ice?['#ffffffde','#ffffff00']:['#ffc14a','#ff8a2b00']),ice?.014:.022)
+    if(!ice){
+      c.shadowBlur=0
+      poly(c,[dx,k-.14,dx-.055,k,dx+.26,k+.29],null,'#ffe197',.012)
+    }
+    c.restore()
+  }
+}
+
+const obsidian=['#ebdbff','#977eb7','#42335b','#241c38']
+function rivet(c,x,y,r,metal) {
+  oval(c,x,y,r,r,metal[2])
+  oval(c,x,y-r*.1,r*.74,r*.74,grad(c,y-r,r*1.6,metal))
+  oval(c,x-r*.21,y-r*.37,r*.27,r*.21,'#fffdf4')
+}
+
+function blackGlass(c,tiles) {
+  const glass=tiles.filter(t=>t.type==='obsidian')
+  if(!glass.length)return
+  const shape=new Path2D()
+  for(const t of glass)shape.rect(t.x,t.y,1,1)
+  c.save()
+  c.clip(shape)
+  c.fillStyle=grad(c,0,HEIGHT,['#55476d','#302941','#201a31'])
+  c.fillRect(0,0,WIDTH,HEIGHT)
+  for(let x=0;x<WIDTH+HEIGHT;x+=1.37){
+    poly(c,[x,0,x+.46,0,x-7.1,HEIGHT,x-7.37,HEIGHT],'#d2afff20')
+    poly(c,[x+.55,0,x-7,HEIGHT],null,'#ede7ff33',.038)
+  }
+  const u=c.getTransform().a,edges=exposedFaces(glass)
+  for(const f of edges){
+    poly(c,[f.x,f.y,2*f.cx-f.x,2*f.cy-f.y],null,obsidian[3],.09)
+  }
+  // One connected inlay, with fasteners at the outside corners only.
+  const remaining=new Set(glass)
+  while(remaining.size){
+    const group=[remaining.values().next().value]
+    remaining.delete(group[0])
+    for(const a of group)for(const b of remaining){
+      if(Math.abs(a.x-b.x)+Math.abs(a.y-b.y)===1){
+        group.push(b)
+        remaining.delete(b)
+      }
+    }
+    const xs=group.map(t=>t.x),ys=group.map(t=>t.y)
+    const x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)+1-x,h=Math.max(...ys)+1-y
+    c.save()
+    c.translate(x+w/2,y+h/2-.07)
+    for(const sx of [-1,1])for(const sy of [-1,1]){
+      rivet(c,sx*(w/2-.16),sy*(h/2-.235),.065,gold)
+    }
+    if(h>w)c.rotate(Math.PI/2)
+    const span=Math.max(w,h)/2-.16
+    const vein=[-span,0,-.16,0,0,-.265,.16,0,0,.265,-.16,0]
+    poly(c,vein,null,'#281939',.084)
+    c.shadowColor='#bd53ff';c.shadowBlur=.12*u
+    poly(c,vein,null,'#d491ff',.033)
+    poly(c,[.16,0,span,0],null,'#d491ff',.033)
+    poly(c,[0,-.14,.07,0,0,.14,-.07,0],'#f4dcff')
+    c.restore()
   }
   c.restore()
 }
 
-function walls(c,{tiles,chapterId:id},faces,p,assets,rnd) {
-  const u=c.getTransform().a,shape=new Path2D(),open=new Map()
+function fracture(c,t,colors) {
+  c.save()
+  c.translate(t.x,t.y)
+  c.beginPath();c.rect(0,0,1,1);c.clip()
+  c.fillStyle=grad(c,0,.88,colors.slice(0,2))
+  c.fillRect(0,0,1,1)
+  c.strokeStyle=colors[2];c.lineWidth=.065;c.strokeRect(0,0,1,1)
+  const rnd=seedRandom(t.x*1071+t.y*257),x=.37+.23*rnd(),y=.36+.14*rnd()
+  const cracks=[[.27,0,.45,.21,x,y,.64,.59,.56,.77,.71,1],
+    [0,.63,.18,.44,x,y,.73,.32,1,.12],[.73,.32,.82,.44,.95,.46],
+    [.64,.59,.81,.56,1,.74],[.45,.21,.56,.16,.6,0]]
+  poly(c,[0,.63,.18,.44,x,y,.64,.59,.56,.77,0,.9],colors[2]+'46')
+  poly(c,[x,y,.73,.32,1,.12,1,.62],'#fffae861')
+  for(const [i,pts] of cracks.entries()){
+    const width=i<2?.057:.026
+    c.save();c.translate(.019,.024)
+    poly(c,pts,null,'#fffbeaba',width+.025)
+    c.restore()
+    poly(c,pts,null,colors[3],width)
+  }
+  poly(c,[x-.13,y,x+.024,y-.11,x+.1,y+.08,x-.04,y+.1],colors[3])
+  c.restore()
+}
+
+function moss(c,x,rnd) {
+  c.save()
+  c.translate(x,.035)
+  const w=.16+rnd()*.13
+  oval(c,0,.057,w,.063,'#51381b80')
+  for(let i=0;i<8;i++){
+    const dx=(i/7-.5)*w*1.9,dy=rnd()*.095,r=.035+rnd()*.052
+    oval(c,dx,dy+.021,r*.91,r,'#415328')
+    oval(c,dx,dy,r*.83,r*.82,i%2?'#79943c':'#627f32')
+    oval(c,dx-.01,dy-.03,r*.52,r*.28,'#ccdc68')
+  }
+  c.restore()
+}
+
+function gilding(c,len) {
+  const x=len/2,y=.165
+  poly(c,[.15,y,len-.15,y],null,'#582a19',.054)
+  poly(c,[.15,y+.014,len-.15,y+.014],null,'#faca63',.022)
+  poly(c,[x-.115,y,x,y-.078,x+.115,y,x,y+.078],gold[2],'#62311c',.06)
+  poly(c,[x-.115,y,x,y-.078,x+.115,y,x,y+.078],gold[2],gold[0],.021)
+  poly(c,[x-.052,y,x,y-.041,x+.052,y,x,y+.041],gold[1])
+}
+
+function inFace(c,f) {
+  // The positive local y-axis is the inward normal.
+  c.translate(f.x,f.y)
+  c.transform(-f.ny,f.nx,-f.nx,-f.ny,0,0)
+}
+
+function bumper(c,f,metal,mirror) {
+  c.save()
+  inFace(c,f)
+  const len=f.length
+  // Local triangle is bounded by y=x and y=len-x, even against a shared leg.
+  c.beginPath();c.moveTo(0,0);c.lineTo(len,0);c.lineTo(len/2,len/2);c.closePath()
+  c.clip()
+  poly(c,[0,0,len,0,len-.169,.169,.169,.169],metal[2])
+  poly(c,[.018,.015,len-.018,.015,len-.134,.134,.134,.134],
+    grad(c,.015,.119,[metal[0],metal[1],metal[0],metal[1],metal[2]]))
+  poly(c,[.032,.023,len-.032,.023],null,'#fffceede',.019)
+  for(const x of [.178,len-.178]){
+    poly(c,[x-.066,.023,x-.066,.135],null,metal[2],.013)
+    poly(c,[x+.066,.023,x+.066,.135],null,metal[2],.013)
+    rivet(c,x,.076,.047,metal)
+  }
+  if(f.ice){
+    const w=len-.51
+    if(mirror)c.drawImage(mirror,.255,.004,w,w*mirror.height/mirror.width)
+    else rect(c,.255,.025,w,.12,.04,grad(c,.025,.12,['#edffff','#43f4ff','#3689ff']))
+  }
+  c.restore()
+}
+
+function edgeRuns(faces,stone) {
+  const runs=new Map()
+  for(const f of faces){
+    if(f.side==='D')continue
+    const colors=f.tile.type==='obsidian'?obsidian:f.tile.type==='fragile_block'?stone.fragile:stone.bevel
+    runs.set([f.side,f.x,f.y].join(),{...f,colors})
+  }
+  for(const f of runs.values()){
+    const key=()=>[f.side,f.x-f.ny*f.length,f.y+f.nx*f.length].join()
+    let next=runs.get(key())
+    while(next?.colors===f.colors){
+      runs.delete(key())
+      f.length+=next.length
+      next=runs.get(key())
+    }
+  }
+  // The bevel inset is the width of the adjoining edge, negative at an inside turn.
+  const edges=[...runs.values()]
+  const width={L:.078,R:.078,T:.104,B:.225}
+  for(const f of edges){
+    f.width=width[f.side]
+    f.start=f.end=0
+  }
+  for(const f of edges){
+    const joins=edges.filter(g=>g.x===f.x-f.ny*f.length && g.y===f.y+f.nx*f.length)
+    // At a point contact, keep the two silhouettes separate.
+    const turn=g=>f.nx*g.ny-f.ny*g.nx
+    const next=joins.length===1?joins[0]:joins.find(g=>turn(g)>0)
+    if(next?.colors!==f.colors)continue
+    f.end=turn(next)*next.width
+    next.start=turn(next)*f.width
+  }
+  return edges
+}
+
+function relief(c,faces,id,stone) {
+  const runs=edgeRuns(faces,stone)
+  for(const f of runs){
+    const [hi,mid,lo,shade]=f.colors, len=f.length
+    c.save()
+    inFace(c,f)
+    if(f.side==='B'){
+      c.fillStyle=grad(c,.18,.18,[shade+'63',shade+'00'])
+      c.fillRect(0,.18,len,.18)
+    }else{
+      const bright=f.side!=='R', w=f.width
+      c.fillStyle=grad(c,0,.39,[bright?hi+'58':shade+'70',bright?hi+'00':shade+'00'])
+      c.fillRect(0,0,len,.39)
+      const left=f.start,right=len-f.end
+      if(f.side!=='T'){
+        const from=Math.min(0,left),to=Math.max(len,right)
+        c.fillStyle=mid
+        c.fillRect(from,0,to-from,w)
+      }
+      poly(c,[0,0,len,0,right,w,left,w],grad(c,0,w,bright?[mid,hi,mid]:[shade,lo,lo]))
+      poly(c,[left,w-.011,right,w-.011],null,bright?hi+'ba':shade+'99',.022)
+    }
+    c.restore()
+  }
+  for(const f of runs){
+    const [hi,mid,lo,shade]=f.colors, len=f.length
+    c.save()
+    inFace(c,f)
+    if(f.side==='B'){
+      c.fillStyle=grad(c,0,.18,[shade,lo,lo,shade])
+      c.fillRect(0,0,len,.18)
+      c.fillStyle=grad(c,.034,.14,[mid+'59',mid+'00'])
+      c.fillRect(.04,.034,len-.08,.14)
+      const left=Math.min(0,f.start),right=len-Math.min(0,f.end)
+      c.fillStyle=mid
+      c.fillRect(left,.18,right-left,.043)
+      c.fillStyle=hi
+      c.fillRect(left,.207,right-left,.018)
+    }
+    if(f.side==='T' && f.colors===stone.bevel){
+      const rnd=seedRandom(1753*f.x+6781*f.y+564)
+      if(id==='forest' && rnd()<.63)moss(c,.31+(len-.62)*rnd(),rnd)
+      if(id==='desert')gilding(c,len)
+    }
+    c.fillStyle=shade+'cc'
+    c.fillRect(0,0,len,.032)
+    c.restore()
+  }
+}
+
+function walls(c,{tiles,chapterId:id},faces,p,mirror) {
+  const u=c.getTransform().a,shape=new Path2D(),{stone}=p
   for(const t of tiles){
     const [[x,y],...points]=polygon(t)
     shape.moveTo(x,y)
     for(const [a,b] of points)shape.lineTo(a,b)
     shape.closePath()
-    open.set(t,new Set())
   }
-  for(const f of faces)open.get(f.tile).add(f.side)
 
   c.save()
-  c.shadowColor='rgba(18,22,16,.34)'
-  c.shadowBlur=.16*u
-  c.shadowOffsetX=.08*u
-  c.shadowOffsetY=.14*u
-  c.fillStyle=p.wall[3]
+  c.shadowColor=stone.bevel[3]+'85'
+  c.shadowBlur=.145*u
+  c.shadowOffsetX=.076*u
+  c.shadowOffsetY=.134*u
+  c.fillStyle=stone.bevel[3]
   c.fill(shape)
   c.restore()
 
   c.save()
   c.clip(shape)
-  for(const t of tiles){
-    c.save()
-    c.translate(t.x,t.y)
-    if(t.orientation){
-      c.translate(.5,.5)
-      c.rotate(['TL','TR','BR','BL'].indexOf(t.orientation)*Math.PI/2)
-      c.translate(-.5,-.5)
-    }
-    const key=t.type==='obsidian'?'tiles/obsidian_wall':t.type==='fragile_block'?'objects/fragile_block':'tiles/'+id+'_'+t.type
-    const alt=id==='lava' && t.type==='wall' && (t.x+t.y)%2===1
-    const img=assets.get(alt?'tiles/lava_wall_alt':key)
-    if(!img)rock(c,t,p,rnd)
-    else if(t.type==='wall')wallTexture(c,img,open.get(t))
-    else c.drawImage(img,0,0,1,1)
-    if(t.type==='wall' || t.type==='wedge'){
-      c.fillStyle=id==='forest'?'#2434244d':'#221f3029'
-      c.fillRect(0,0,1,1)
-    }
-    c.restore()
-  }
-
-  // Orient the bevel inward along exposed edges only, with no shared seams.
+  if(['forest','desert'].includes(id))masonry(c,stone,id==='desert')
+  else crystal(c,stone,id==='glacier')
+  blackGlass(c,tiles)
+  for(const t of tiles)if(t.type==='fragile_block')fracture(c,t,stone.fragile)
+  stoneGrain(c)
   c.lineCap='butt'
-  for(const f of faces){
-    if(f.side==='D')continue
-    c.save()
-    c.translate(f.x,f.y)
-    c.transform(-f.ny,f.nx,-f.nx,-f.ny,0,0)
-    if(f.side==='B'){
-      c.fillStyle='rgba(28,24,20,.44)'
-      c.fillRect(0,0,1,.17)
-      c.fillStyle='rgba(255,239,198,.34)'
-      c.fillRect(0,.17,1,.022)
-    }
-    c.fillStyle=f.side==='T' || f.side==='L'?'rgba(255,250,232,.46)':'rgba(28,24,20,.32)'
-    c.fillRect(0,0,1,.065)
-    c.fillStyle=p.rim
-    c.fillRect(0,0,1,.045)
-    c.restore()
-  }
-  for(const f of faces)if(f.side==='D')bumper(c,f,p.metal)
+  relief(c,faces,id,stone)
+  for(const f of faces)if(f.side==='D')bumper(c,f,p.metal,mirror)
   c.restore()
 }
 
 export function surface(c,state,p,assets) {
-  const id=state.chapterId, rnd=seedRandom(31)
+  const id=state.chapterId
   c.lineJoin='round'; c.lineCap='round'
   const border=assets.get('frames/frame_'+id)
   if(border){
@@ -203,8 +446,8 @@ export function surface(c,state,p,assets) {
   rect(c,-.055,-.055,WIDTH+.11,HEIGHT+.11,.075,null,p.metal[0]+'99',.02)
   const u=c.getTransform().a
   const faces=exposedFaces(state.tiles)
-  walls(c,state,faces,p,assets,rnd)
-  for (const f of faces.filter(f=>f.ice)){
+  walls(c,state,faces,p,assets.get('objects/ice_mirror'))
+  for (const f of faces.filter(f=>f.ice && f.side!=='D')){
     c.save(); c.translate(f.cx,f.cy); c.rotate(Math.atan2(f.nx,-f.ny))
     const img=assets.get('objects/ice_mirror')
     if(img){

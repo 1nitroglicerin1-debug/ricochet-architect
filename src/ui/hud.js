@@ -1,7 +1,7 @@
-import { projectile } from '../render/assets.js?v=10'
-import { languages } from './i18n.js?v=10'
-import { oval,rect,poly,grad,spark } from '../render/draw.js?v=10'
-import { CHAPTERS, RAD } from '../core/constants.mjs?v=10'
+import { projectile } from '../render/assets.js?v=11'
+import { languages } from './i18n.js?v=11'
+import { oval,rect,poly,grad,spark } from '../render/draw.js?v=11'
+import { CHAPTERS, RAD } from '../core/constants.mjs?v=11'
 
 const $=s=>document.querySelector(s)
 function el(tag,parent,text){
