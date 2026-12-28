@@ -1,4 +1,4 @@
-import { CHAPTERS } from '../core/constants.mjs?v=9'
+import { CHAPTERS, WIDTH, HEIGHT } from '../core/constants.mjs?v=10'
 
 const ui=['btn_undo','btn_hint','btn_super','btn_restart','btn_pause','star_full','star_empty','ad_badge'].map(k=>'ui/'+k)
 const objects=['bomb','fragile_block','energy_orb','portal_a','portal_b','ice_mirror']
@@ -14,7 +14,7 @@ export const manifest=[
   ...CHAPTERS.flatMap(id=>[...chapter(id),'bg/bg_'+id,'bg/bg_'+id+'_mobile'])
 ].map(key=>key+'.webp')
 
-export const assetVersion=9
+export const assetVersion=10
 const root = new URL('../../assets/',import.meta.url)
 async function readManifest() {
   try {
@@ -55,27 +55,30 @@ export class AssetManager {
 }
 
 export function nineSlice(ctx,img,id) {
-  // Match the inner edge of each 384px frame to the board. Tile the rails
-  // between square corners, snapping shared boundaries to device pixels.
-  const {a:scale,e:x,f:y}=ctx.getTransform()
-  const edge={forest:67,lava:64,glacier:52,desert:62}[id]
-  const pad=.3*scale, cut=92, corner=Math.round(pad*cut/edge)
-  function slices(start,length){
-    const lo=Math.round(start-pad),hi=Math.round(start+length*scale+pad)
-    const span=hi-lo-2*corner, mid=img.width-2*cut
-    const n=Math.max(1,Math.round(span/(mid*pad/edge)))
-    const result=[[0,cut,lo,corner]]
-    for(let i=0;i<n;i++){
-      const offset=Math.round(span*i/n)
-      result.push([cut,mid,lo+corner+offset,Math.round(span*(i+1)/n)-offset])
-    }
-    result.push([img.width-cut,cut,hi-corner,corner])
-    return result
+  // The source rails have different transparent margins, especially below the ice.
+  // Align each inner lip independently and clip all decoration outside the board.
+  const {a:u,e:x,f:y}=ctx.getTransform()
+  const [side,top,bottom]={forest:[69,70,68],lava:[66,66,65],glacier:[55,54,65],desert:[62,62,62]}[id]
+  const pad=.30*u, cut=92, mid=img.width-2*cut
+  function slices(start,length,first,last){
+    const lo=Math.round(start-pad),hi=Math.round(start+length*u+pad)
+    const left=Math.round(start+(cut-first)*pad/first)
+    const right=Math.round(start+length*u-(cut-last)*pad/last)
+    const count=Math.max(1,Math.round((right-left)/(mid*pad/side)))
+    const at=i=>Math.round(left+(right-left)*i/count)
+    const parts=[[0,cut,lo,left-lo]]
+    for(let i=0;i<count;i++)parts.push([cut,mid,at(i),at(i+1)-at(i)])
+    parts.push([img.width-cut,cut,right,hi-right])
+    return parts
   }
   ctx.save()
+  ctx.beginPath()
+  ctx.rect(-.32,-.32,WIDTH+.64,HEIGHT+.64)
+  ctx.rect(0,0,WIDTH,HEIGHT)
+  ctx.clip('evenodd')
   ctx.resetTransform()
-  const rows=slices(y,10)
-  for(const [sx,sw,dx,dw] of slices(x,7))for(const [sy,sh,dy,dh] of rows){
+  const rows=slices(y,HEIGHT,top,bottom)
+  for(const [sx,sw,dx,dw] of slices(x,WIDTH,side,side))for(const [sy,sh,dy,dh] of rows){
     if(sx!==cut || sy!==cut)ctx.drawImage(img,sx,sy,sw,sh,dx,dy,dw,dh)
   }
   ctx.restore()

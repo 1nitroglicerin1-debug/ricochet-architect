@@ -1,13 +1,13 @@
-import { RAD, MIN_ANGLE, MAX_ANGLE } from './core/constants.mjs?v=9'
-import { levels } from './core/levels.mjs?v=9'
-import { initialState, simulateShot, isMob } from './core/sim.mjs?v=9'
-import { Platform, readSave, writeSave } from './sdk/yandex.js?v=9'
-import { Sound } from './audio/sound.js?v=9'
-import { AssetManager } from './render/assets.js?v=9'
-import { Renderer } from './render/renderer.js?v=9'
-import { Hud } from './ui/hud.js?v=9'
-import { translate, languages } from './ui/i18n.js?v=9'
-import { requestAngle } from './ui/hint.js?v=9'
+import { RAD, MIN_ANGLE, MAX_ANGLE } from './core/constants.mjs?v=10'
+import { levels } from './core/levels.mjs?v=10'
+import { initialState, simulateShot, isMob } from './core/sim.mjs?v=10'
+import { Platform, readSave, writeSave } from './sdk/yandex.js?v=10'
+import { Sound } from './audio/sound.js?v=10'
+import { AssetManager } from './render/assets.js?v=10'
+import { Renderer } from './render/renderer.js?v=10'
+import { Hud } from './ui/hud.js?v=10'
+import { translate, languages } from './ui/i18n.js?v=10'
+import { requestAngle } from './ui/hint.js?v=10'
 
 const canvas=document.querySelector('#arena')
 const assets=new AssetManager(),sound=new Sound(),sdk=new Platform(),save=readSave()

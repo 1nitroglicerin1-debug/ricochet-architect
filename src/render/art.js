@@ -1,7 +1,7 @@
-import { oval,rect,poly,grad,glow,seedRandom,spark } from './draw.js?v=9'
-import { nineSlice } from './assets.js?v=9'
-import { exposedFaces,polygon } from '../core/sim.mjs?v=9'
-import { cannonX,cannonY,RADIUS } from '../core/constants.mjs?v=9'
+import { oval,rect,poly,grad,glow,seedRandom,spark } from './draw.js?v=10'
+import { nineSlice } from './assets.js?v=10'
+import { exposedFaces,polygon } from '../core/sim.mjs?v=10'
+import { WIDTH,HEIGHT,cannonX,cannonY,RADIUS } from '../core/constants.mjs?v=10'
 
 const ink='#0b2431', gold=['#fff5b0','#ffbe32','#ac5719']
 function jewel(c,x,y,size,color) {
@@ -78,46 +78,47 @@ function wallTexture(c,img,open) {
   c.drawImage(img,x,y,w,h,0,0,1,1)
 }
 
+function bumper(c,f,metal) {
+  // Faces run clockwise. Local +y always points into the solid triangle.
+  const len=f.length
+  c.save()
+  c.translate(f.x,f.y)
+  c.transform(-f.ny,f.nx,-f.nx,-f.ny,0,0)
+  poly(c,[0,0,len,0,len-.11,.11,.11,.11],grad(c,0,.11,metal))
+  poly(c,[.024,.016,len-.024,.016],null,'#fffceec9',.018)
+  for(const x of [.16,len-.16]){
+    oval(c,x,.057,.039,.039,metal[2])
+    oval(c,x,.053,.026,.026,grad(c,.026,.054,metal))
+    oval(c,x-.007,.044,.011,.009,'#fffdf4')
+  }
+  c.restore()
+}
+
 function walls(c,{tiles,chapterId:id},faces,p,assets,rnd) {
-  // Snap both sides of each join to the same pixel in the cached layer.
-  const {a:u,e:ox,f:oy}=c.getTransform()
-  const px=x=>Math.round(ox+x*u),py=y=>Math.round(oy+y*u)
-  const shape=new Path2D(),light=new Path2D(),shade=new Path2D()
-  const open=new Map()
+  const u=c.getTransform().a,shape=new Path2D(),open=new Map()
   for(const t of tiles){
     const [[x,y],...points]=polygon(t)
-    shape.moveTo(px(x),py(y))
-    for(const [a,b] of points)shape.lineTo(px(a),py(b))
+    shape.moveTo(x,y)
+    for(const [a,b] of points)shape.lineTo(a,b)
     shape.closePath()
-    if(t.type==='wall')open.set(t,new Set())
+    open.set(t,new Set())
   }
-  for(const f of faces){
-    if(f.tile.type!=='wall' && f.tile.type!=='wedge')continue
-    open.get(f.tile)?.add(f.side)
-    const edge=f.ny<0 || f.side==='L'?light:shade
-    edge.moveTo(px(f.x),py(f.y))
-    edge.lineTo(px(2*f.cx-f.x),py(2*f.cy-f.y))
-  }
+  for(const f of faces)open.get(f.tile).add(f.side)
 
-  // Cast one shadow from the combined silhouette before painting any tile.
   c.save()
-  c.resetTransform()
-  c.shadowColor='#040815dc'
-  c.shadowBlur=.12*u
-  c.shadowOffsetY=.065*u
-  c.fillStyle=ink
+  c.shadowColor='rgba(18,22,16,.34)'
+  c.shadowBlur=.16*u
+  c.shadowOffsetX=.08*u
+  c.shadowOffsetY=.14*u
+  c.fillStyle=p.wall[3]
   c.fill(shape)
-  c.shadowColor='transparent'
+  c.restore()
 
-  // Textures cover the inner half of the outline. Bevels stay inside the rock.
-  c.strokeStyle='#10121c'
-  c.lineWidth=.075*u
-  c.stroke(light); c.stroke(shade)
+  c.save()
   c.clip(shape)
   for(const t of tiles){
-    const x=px(t.x),y=py(t.y)
     c.save()
-    c.setTransform(px(t.x+1)-x,0,0,py(t.y+1)-y,x,y)
+    c.translate(t.x,t.y)
     if(t.orientation){
       c.translate(.5,.5)
       c.rotate(['TL','TR','BR','BL'].indexOf(t.orientation)*Math.PI/2)
@@ -129,14 +130,33 @@ function walls(c,{tiles,chapterId:id},faces,p,assets,rnd) {
     if(!img)rock(c,t,p,rnd)
     else if(t.type==='wall')wallTexture(c,img,open.get(t))
     else c.drawImage(img,0,0,1,1)
+    if(t.type==='wall' || t.type==='wedge'){
+      c.fillStyle=id==='forest'?'#2434244d':'#221f3029'
+      c.fillRect(0,0,1,1)
+    }
     c.restore()
   }
+
+  // Orient the bevel inward along exposed edges only, with no shared seams.
   c.lineCap='butt'
-  c.lineWidth=.085*u
-  c.strokeStyle=id==='forest'?'rgba(226,232,206,0.38)':p.wall[0]+'99'
-  c.stroke(light)
-  c.strokeStyle=id==='forest'?'rgba(32,40,24,0.55)':p.wall[3]+'bb'
-  c.stroke(shade)
+  for(const f of faces){
+    if(f.side==='D')continue
+    c.save()
+    c.translate(f.x,f.y)
+    c.transform(-f.ny,f.nx,-f.nx,-f.ny,0,0)
+    if(f.side==='B'){
+      c.fillStyle='rgba(28,24,20,.44)'
+      c.fillRect(0,0,1,.17)
+      c.fillStyle='rgba(255,239,198,.34)'
+      c.fillRect(0,.17,1,.022)
+    }
+    c.fillStyle=f.side==='T' || f.side==='L'?'rgba(255,250,232,.46)':'rgba(28,24,20,.32)'
+    c.fillRect(0,0,1,.065)
+    c.fillStyle=p.rim
+    c.fillRect(0,0,1,.045)
+    c.restore()
+  }
+  for(const f of faces)if(f.side==='D')bumper(c,f,p.metal)
   c.restore()
 }
 
@@ -144,35 +164,43 @@ export function surface(c,state,p,assets) {
   const id=state.chapterId, rnd=seedRandom(31)
   c.lineJoin='round'; c.lineCap='round'
   const border=assets.get('frames/frame_'+id)
-  if(!border)frame(c,p)
-  c.fillStyle=p.floor[0]; c.fillRect(0,0,7,10)
+  if(border){
+    rect(c,-.26,-.26,WIDTH+.52,HEIGHT+.52,.24,p.wall[3],p.rim,.05)
+    nineSlice(c,border,id)
+    rect(c,-.255,-.255,WIDTH+.51,HEIGHT+.51,.24,null,p.metal[0]+'69',.024)
+  } else frame(c,p)
+  c.fillStyle=grad(c,0,HEIGHT,p.floor)
+  c.fillRect(0,0,WIDTH,HEIGHT)
   const floors=['a','b'].map(k=>assets.get('tiles/'+id+'_floor_'+k))
   if(floors.every(Boolean)){
-    // Each texture contains several stones. Keep their scale independent
-    // of the collision grid and snap the joins to the cached bitmap.
     c.save()
-    const {a:u,e:ox,f:oy}=c.getTransform()
-    c.resetTransform()
-    c.globalAlpha={forest:.48,lava:.36,glacier:.4,desert:.55}[id]
+    c.globalCompositeOperation='soft-light'
+    c.globalAlpha=p.floorAlpha
     for(let row=0;row<3;row++)for(let col=0;col<2;col++){
-      const x=Math.round(ox+col*3.5*u), y=Math.round(oy+row*10*u/3)
-      const w=Math.round(ox+(col+1)*3.5*u)-x, h=Math.round(oy+(row+1)*10*u/3)-y
-      c.drawImage(floors[(row+col)%2],x,y,w,h)
+      c.drawImage(floors[(row+col)%2],col*WIDTH/2,row*HEIGHT/3,WIDTH/2,HEIGHT/3)
     }
     c.restore()
-  } else for(let y=0;y<10;y++) for(let x=0;x<7;x++){
-    rect(c,x,y,1,1,0,p.floor[(x+y)%2])
-    for(let j=0;j<6;j++) {
-      const a=x+.1+.76*rnd(),b=y+.12+.76*rnd()
-      oval(c,a,b,.012+.03*rnd(),.015,j%2?'#ffffff08':'#080c1a17')
-    }
-    if(x && y) oval(c,x,y,.027,.027,'#b1d1b32b')
   }
-  for(const [x,y,a,h,w] of [[0,0,0,.52,7],[7,10,2,.48,7],[7,0,1,.36,10],[0,10,3,.36,10]]){
+  for(const [x,y,a,w] of [[0,0,0,WIDTH],[WIDTH,0,1,HEIGHT],[WIDTH,HEIGHT,2,WIDTH],[0,HEIGHT,3,HEIGHT]]){
     c.save(); c.translate(x,y); c.rotate(a*Math.PI/2)
-    c.fillStyle=grad(c,0,h,['#02111b99','#07192800']); c.fillRect(0,0,w,h); c.restore()
+    if(a<2){
+      const h=a?WIDTH:HEIGHT
+      for(let i=1;i<h;i++){
+        c.fillStyle='#19202f14';c.fillRect(0,i-.012,w,.012)
+        c.fillStyle='#fff9db1c';c.fillRect(0,i,w,.012)
+      }
+    }
+    if(id==='lava'){
+      c.fillStyle=grad(c,0,.85,['#ff88402e','#ff884000'])
+      c.fillRect(0,0,w,.85)
+    }
+    const depth=a===0?.62:.49
+    c.fillStyle=grad(c,0,depth,['#131219a6','#14131c50','#17172518','#17172500'])
+    c.fillRect(0,0,w,depth)
+    c.restore()
   }
-  if(border)nineSlice(c,border,id)
+  rect(c,-.023,-.023,WIDTH+.046,HEIGHT+.046,.05,null,p.rim,.046)
+  rect(c,-.055,-.055,WIDTH+.11,HEIGHT+.11,.075,null,p.metal[0]+'99',.02)
   const u=c.getTransform().a
   const faces=exposedFaces(state.tiles)
   walls(c,state,faces,p,assets,rnd)
@@ -216,7 +244,18 @@ export function cannon(c,id,p,assets,angle,kick,superBall) {
   c.save(); c.translate(cannonX,cannonY)
   const [hi,mid,lo]=superBall?['#ffebff','#c979ff','#631abf']:p.gun
   const base=assets.get('cannons/base_'+id),barrel=assets.get('cannons/barrel_'+id)
-  glow(c,0,.05,.79,'#02091ae6')
+  // A socket built into the bottom rail, centred on the unchanged axle.
+  c.save()
+  c.shadowColor='#16111b85'
+  c.shadowBlur=.12*c.getTransform().a
+  c.shadowOffsetY=.06*c.getTransform().a
+  oval(c,0,.12,.87,.71,p.wall[3],p.rim,.04)
+  c.restore()
+  oval(c,0,.055,.87,.71,grad(c,-.66,1.42,p.metal),p.metal[2],.035)
+  oval(c,0,.05,.805,.646,grad(c,-.6,1.3,[p.wall[2],p.wall[3]]),p.metal[0],.022)
+  for(const x of [-.72,.72]){
+    oval(c,x,.06,.055,.055,grad(c,0,.11,p.metal),p.metal[2],.017)
+  }
   oval(c,0,0,.59,.59,ink,superBall?'#efaaff':p.frame[0],.028)
   if(!base){
     rect(c,-.69,.13,1.38,.35,.13,grad(c,.13,.35,[mid,lo]),ink,.06)
@@ -305,8 +344,8 @@ const bodies={
   bomb:[105,154,102,101],energy_orb:[128,113,100,100],
   portal_a:[128,128,119,119],portal_b:[128,128,119,119]
 }
-function body(c,img,[x,y,rx,ry]){
-  const sx=RADIUS/rx,sy=RADIUS/ry
+function body(c,img,[x,y,rx,ry],scale=1){
+  const sx=RADIUS*scale/rx,sy=RADIUS*scale/ry
   c.drawImage(img,-x*sx,-y*sy,img.width*sx,img.height*sy)
 }
 
@@ -315,17 +354,21 @@ export function entity(c,i,id,assets,time,reaction,unit,txt) {
   const mob=i.type.startsWith('mob_'), n=Number(i.type.at(-1))
   const img=assets.get(mob?'mobs/'+id+'_'+n:'objects/'+i.type)
   const t=time*3+i.x
-  if(mob){
-    c.save(); c.translate(0,.35); c.scale(1,.32)
-    glow(c,0,0,.5,'#030912ee')
+  if(mob || i.type==='bomb' || i.type==='energy_orb'){
+    c.save(); c.translate(.025,.355); c.scale(1,.30)
+    glow(c,0,0,.50,'#17101be6')
+    glow(c,0,0,.34,'#1c1521b0')
     c.restore()
+  }
+  if(mob){
     c.save()
-    c.translate(reaction==='MOB_HIT'?.012*Math.sin(time*71):0,.009*Math.sin(t))
+    // Leave room for the enlarged sprite at the peak of its hit reaction.
+    c.translate(reaction==='MOB_HIT'?.006*Math.sin(time*71):0,.009*Math.sin(t))
     if(reaction==='MOB_HIT'){
       oval(c,0,0,.52,.52,'#ff585424','#ffaf58',.031)
       for(let j=0;j<4;j++) { c.rotate(Math.PI/2);poly(c,[0,.44,0,.6],null,'#fff4bf',.04) }
     }
-    if(img)body(c,img,bodies[id][n-1])
+    if(img)body(c,img,bodies[id][n-1],1.1)
     else {c.translate(0,.04);c.scale(.83,.9);slime(c,id,t)}
     c.restore()
     if(n>1){
@@ -342,7 +385,7 @@ export function entity(c,i,id,assets,time,reaction,unit,txt) {
       poly(c,[-.17,.17,.17,-.17],null,'#fff1d8',.052)
     }
   } else if(img){
-    body(c,img,bodies[i.type])
+    body(c,img,bodies[i.type],i.type==='bomb'?1.1:1)
   }
   else if(i.type==='bomb') {
     poly(c,[0,-.29,.04,-.48,.21,-.5],null,'#ffca64',.06)

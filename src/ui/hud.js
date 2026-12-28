@@ -1,7 +1,7 @@
-import { projectile } from '../render/assets.js?v=9'
-import { languages } from './i18n.js?v=9'
-import { oval,rect,poly,grad,spark } from '../render/draw.js?v=9'
-import { CHAPTERS, RAD } from '../core/constants.mjs?v=9'
+import { projectile } from '../render/assets.js?v=10'
+import { languages } from './i18n.js?v=10'
+import { oval,rect,poly,grad,spark } from '../render/draw.js?v=10'
+import { CHAPTERS, RAD } from '../core/constants.mjs?v=10'
 
 const $=s=>document.querySelector(s)
 function el(tag,parent,text){
@@ -17,6 +17,7 @@ function icon(node,key,assets,txt){
   if(img){
     const scale=128/Math.max(img.width,img.height)
     const w=img.width*scale,h=img.height*scale
+    c.imageSmoothingQuality='high'
     c.drawImage(img,(128-w)/2,(128-h)/2,w,h)
     return
   }
@@ -100,6 +101,7 @@ export class Hud {
     for(const key of ['pause','undo','hint','super','restart']){
       const btn=key==='pause'?$('#pause'):el('button',$('#actions'))
       btn.id=key
+      btn.classList.add('sprite')
       bindHudButton(btn,()=>action(key))
       this.buttons[key]=btn
     }
@@ -123,7 +125,6 @@ export class Hud {
     const {state:s,mode,superBall}=model
     if(mode || lang!==document.documentElement.lang)$('#toast').hidden=true
     document.documentElement.lang=lang;document.title=txt.title
-    const frame=this.assets.get('frames/frame_'+s.chapterId)
     const main=$('main')
     main.classList.toggle('touch',model.touch)
     $('#controls').hidden=!model.touch
@@ -135,8 +136,6 @@ export class Hud {
       }
     }
     main.dataset.biome=s.chapterId
-    main.classList.toggle('framed',!!frame)
-    if(frame)main.style.setProperty('--frame','url("'+frame.src+'")')
     $('#arena').setAttribute('aria-label',txt.title)
     $('#chapter').textContent=txt.chapter+' '+Math.ceil(s.id/8)+' · '+txt[s.chapterId]
     $('#level').textContent=txt.level+' '+s.id
@@ -151,7 +150,6 @@ export class Hud {
     for(let i=0;i<3;i++)icon(el('canvas',$('#stars')),i<stars?'star_full':'star_empty',this.assets,txt)
     for(const [key,btn] of Object.entries(this.buttons)){
       btn.replaceChildren()
-      btn.classList.toggle('sprite',!!this.assets.get('ui/btn_'+key))
       icon(el('canvas',btn),'btn_'+key,this.assets,txt)
       el('span',btn,txt[key])
       btn.setAttribute('aria-label',txt[key])

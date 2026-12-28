@@ -1,4 +1,4 @@
-import { WIDTH, HEIGHT, cannonX, cannonY, EPS, CORNER, RADIUS, BLAST, MAX_BOUNCES } from './constants.mjs?v=9'
+import { WIDTH, HEIGHT, cannonX, cannonY, EPS, CORNER, RADIUS, BLAST, MAX_BOUNCES } from './constants.mjs?v=10'
 
 export function initialState(level) {
   return { ...level, balls: level.maxBalls, prisms: [], status: 'playing' }

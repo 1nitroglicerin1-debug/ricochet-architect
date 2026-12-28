@@ -1,10 +1,10 @@
-import { Effects } from './effects.js?v=9'
-import { projectile } from './assets.js?v=9'
-import { biomes } from '../themes/biomes.mjs?v=9'
-import { surface,prism,entity,cannon,badge,muzzle } from './art.js?v=9'
-import { oval,poly,glow,spark } from './draw.js?v=9'
-import { scenery } from './scenery.js?v=9'
-import { WIDTH,HEIGHT,cannonX,cannonY } from '../core/constants.mjs?v=9'
+import { Effects } from './effects.js?v=10'
+import { projectile } from './assets.js?v=10'
+import { biomes } from '../themes/biomes.mjs?v=10'
+import { surface,prism,entity,cannon,badge,muzzle } from './art.js?v=10'
+import { oval,poly,glow,spark } from './draw.js?v=10'
+import { scenery } from './scenery.js?v=10'
+import { WIDTH,HEIGHT,cannonX,cannonY } from '../core/constants.mjs?v=10'
 
 const hue=(p,m)=>m===1?p.beam:m===2?'#29f1f0':m===3?'#fb75ff':'#fff352'
 
@@ -23,6 +23,7 @@ function beam(c,p,shot,mode,distance,time,unit,txt,start,orb) {
     if(!flying){
       poly(c,line,null,color+'39',w*1.6)
       c.setLineDash([.026,.219]); c.lineDashOffset=-time*.38
+      poly(c,line,null,'#1c1b29a6',w*2.35)
     }
     poly(c,line,null,color+'44',w*2.7)
     poly(c,line,null,color,w*1.5)
@@ -32,6 +33,7 @@ function beam(c,p,shot,mode,distance,time,unit,txt,start,orb) {
       glow(c,x,y,.51,color+'c4')
       // Physics traces the beam centre. Mark it even under the cosmetic orb.
       if(flying && orb)c.drawImage(orb,x-.125,y-.125,.25,.25)
+      if(!flying)oval(c,x,y,.128,.128,'#1c1b29bf')
       oval(c,x,y,flying?.035:.09,flying?.035:.09,'white',color,.015)
     }
   }
@@ -39,6 +41,7 @@ function beam(c,p,shot,mode,distance,time,unit,txt,start,orb) {
   for (const e of shot.events){
     if(e.distance>distance)break
     if(e.type==='BOUNCE' || e.type==='ORB_BOOST') {
+      oval(c,e.x,e.y,.112,.112,'#192030cb',hue(p,e.mult),.028)
       spark(c,e.x,e.y,.16,'#fff')
       badge(c,e.x+(e.nx||0)*.46,e.y+(e.ny||0)*.38-.24,txt.mult(e.mult),hue(p,e.mult),unit)
     }
