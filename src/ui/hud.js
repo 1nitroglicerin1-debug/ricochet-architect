@@ -1,7 +1,8 @@
-import { projectile } from '../render/assets.js?v=11'
-import { languages } from './i18n.js?v=11'
-import { oval,rect,poly,grad,spark } from '../render/draw.js?v=11'
-import { CHAPTERS, RAD } from '../core/constants.mjs?v=11'
+import { projectile } from '../render/assets.js?v=12'
+import { languages } from './i18n.js?v=12'
+import { oval,rect,poly,grad,spark } from '../render/draw.js?v=12'
+import { drawMap } from './map.js?v=12'
+import { RAD } from '../core/constants.mjs?v=12'
 
 const $=s=>document.querySelector(s)
 function el(tag,parent,text){
@@ -137,8 +138,9 @@ export class Hud {
     }
     main.dataset.biome=s.chapterId
     $('#arena').setAttribute('aria-label',txt.title)
-    $('#chapter').textContent=txt.chapter+' '+Math.ceil(s.id/8)+' · '+txt[s.chapterId]
-    $('#level').textContent=txt.level+' '+s.id
+    main.classList.toggle('endless',!!s.wave)
+    $('#chapter').textContent=s.wave?txt.endless:txt.chapter+' '+Math.ceil(s.id/8)+' · '+txt[s.chapterId]
+    $('#level').textContent=s.wave?txt.wave+' '+s.wave:txt.level+' '+s.id
     $('#balls').title=txt.balls
     $('#balls b').textContent=s.balls
     icon($('#balls canvas'),projectile(s.chapterId),this.assets,txt)
@@ -147,7 +149,11 @@ export class Hud {
     const stars=Math.max(1,3-Math.max(0,s.maxBalls-s.balls-s.par))
     $('#stars').replaceChildren()
     $('#stars').title=txt.stars
-    for(let i=0;i<3;i++)icon(el('canvas',$('#stars')),i<stars?'star_full':'star_empty',this.assets,txt)
+    const star=(parent,full)=>icon(el('canvas',parent),full?'star_full':'star_empty',this.assets,txt)
+    if(s.wave){
+      $('#stars').title=txt.best
+      $('#stars').textContent=txt.best+' '+save.endlessBestWave
+    }else for(let i=0;i<3;i++)star($('#stars'),i<stars)
     for(const [key,btn] of Object.entries(this.buttons)){
       btn.replaceChildren()
       icon(el('canvas',btn),'btn_'+key,this.assets,txt)
@@ -167,6 +173,9 @@ export class Hud {
     }
     const panel=$('#overlay section')
     panel.replaceChildren()
+    panel.classList.toggle('atlas',mode==='map')
+    panel.dataset.biome=s.chapterId
+    panel.scrollTop=0
     $('#overlay').hidden=!mode
     $('#overlay').classList.toggle('victory',mode==='win')
     if(!mode)return
@@ -176,6 +185,7 @@ export class Hud {
       b.onclick=()=>this.action(key,value)
       return b
     }
+    if(mode==='map')return drawMap({panel,model,save,txt,assets:this.assets,button,el,star})
     el('h1',panel,mode==='win' && s.id===32?txt.complete:txt[mode])
     if(mode==='pause'){
       button('resume')
@@ -183,22 +193,22 @@ export class Hud {
       const row=el('div',panel);row.className='row'
       for(const l of languages)button('language',l.toUpperCase(),row,l).classList.toggle('selected',l===lang)
       button('map')
-    } else if(mode==='map'){
-      CHAPTERS.forEach((key,j)=>{
-        el('h2',panel,txt[key])
-        const grid=el('div',panel);grid.className='grid'
-        for(let i=1;i<=8;i++){
-          const n=j*8+i,b=button('select',n,grid,n)
-          b.dataset.level=n;b.disabled=n>save.unlockedLevel
-          b.classList.toggle('selected',n===s.id)
-          b.title=b.disabled?txt.locked:txt.stars+' '+save.stars[n-1]
+    } else if(s.wave){
+      el('h2',panel,txt.wave+' '+s.wave+' · '+txt.best+' '+save.endlessBestWave)
+      if(mode==='win')button('next',txt.nextWave)
+      else {
+        if(!save.endlessRun.continued){
+          const chance=button('continueWave',txt.continueWave+' · '+txt.ad)
+          icon(el('canvas',chance),'ad_badge',this.assets,txt)
         }
-      })
-      button('back')
+        button('retryUndo',txt.undo)
+      }
+      button('retry',txt.newRun)
+      button('map')
     } else {
       if(mode==='win'){
         const line=el('div',panel);line.className='row'
-        for(let i=0;i<3;i++)icon(el('canvas',line),i<stars?'star_full':'star_empty',this.assets,txt)
+        for(let i=0;i<3;i++)star(line,i<stars)
         if(s.id<32)button('next')
       } else button('retryUndo',txt.undo)
       button('retry',txt.restart); button('map')

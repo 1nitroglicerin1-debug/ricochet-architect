@@ -1,4 +1,4 @@
-import { CHAPTERS, WIDTH, HEIGHT } from '../core/constants.mjs?v=11'
+import { CHAPTERS, WIDTH, HEIGHT } from '../core/constants.mjs?v=12'
 
 const ui=['btn_undo','btn_hint','btn_super','btn_restart','btn_pause','star_full','star_empty','ad_badge'].map(k=>'ui/'+k)
 const objects=['bomb','fragile_block','energy_orb','portal_a','portal_b','ice_mirror']
@@ -14,7 +14,7 @@ export const manifest=[
   ...CHAPTERS.flatMap(id=>[...chapter(id),'bg/bg_'+id,'bg/bg_'+id+'_mobile'])
 ].map(key=>key+'.webp')
 
-export const assetVersion=11
+export const assetVersion=12
 const root = new URL('../../assets/',import.meta.url)
 async function readManifest() {
   try {
@@ -33,13 +33,25 @@ export class AssetManager {
     return innerHeight>innerWidth && this.listed?.has(key+'_mobile.webp') ? key+'_mobile' : key
   }
   async load(state) {
-    this.index ??= readManifest()
-    this.listed=await this.index
+    await this.indexAssets()
     const {chapterId:id,tiles,items}=state
     const types=new Set([...tiles,...items].map(i=>i.type))
     if(tiles.some(t=>t.ice_mirror))types.add('ice_mirror')
     const keys=[this.background(id),...ui,...chapter(id),...objects.filter(k=>types.has(k)).map(k=>'objects/'+k)]
     if(types.has('obsidian'))keys.push('tiles/obsidian_wall')
+    return this.loadKeys(keys)
+  }
+  async indexAssets(){
+    this.index ??= readManifest()
+    this.listed=await this.index
+  }
+  async mapBackground(id){
+    await this.indexAssets()
+    const key=this.background(id)
+    await this.loadKeys([key])
+    return this.get(key)
+  }
+  async loadKeys(keys){
     const needed=keys.filter(k=>this.listed.has(k+'.webp') && !this.images.has(k))
     await Promise.allSettled(needed.map(key=>{
       if(!this.pending.has(key)){

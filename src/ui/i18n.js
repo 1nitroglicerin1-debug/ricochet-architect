@@ -2,7 +2,7 @@ const words={
   title:['Рикошет-архитектор','Ricochet Architect','Seken Top Mimarı'],
   chapter:['Глава','Chapter','Bölüm'],level:['Уровень','Level','Seviye'],
   forest:['Лес','Forest','Orman'],lava:['Лава','Lava','Lav'],
-  glacier:['Ледники','Glaciers','Buzullar'],desert:['Пустыня','Desert','Çöl'],
+  glacier:['Ледник','Glacier','Buzul'],desert:['Пустыня','Desert','Çöl'],
   balls:['Шары','Balls','Toplar'],fifo:['Призмы','Prisms','Prizmalar'],
   fire:['Выстрел','Fire','Ateş'],
   aimLeft:['Повернуть влево','Aim left','Sola çevir'],
@@ -17,6 +17,13 @@ const words={
   noHint:['Попробуйте отменить ход','Try undoing a shot','Bir atışı geri almayı dene'],
   noAd:['Видео недоступно','Video unavailable','Video kullanılamıyor'],
   ad:['За видео','Watch video','Video izle'],stars:['Звёзды','Stars','Yıldızlar'],
+  endless:['Бесконечный','Endless','Sonsuz'],
+  endlessLock:['Пройдите уровень 3','Clear level 3 to unlock','3. seviyeyi tamamla'],
+  wave:['Волна','Wave','Dalga'], best:['Рекорд','Best','Rekor'],
+  newRun:['Новый забег','New run','Yeni tur'],
+  nextWave:['Следующая волна','Next wave','Sonraki dalga'],
+  continueWave:['+1 шанс','+1 chance','+1 hak'],
+  total:['Всего','Total','Toplam'],
   locked:['Закрыто','Locked','Kilitli']
 }
 export const languages=['ru','en','tr']

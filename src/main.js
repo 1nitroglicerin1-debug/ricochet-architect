@@ -1,13 +1,14 @@
-import { RAD, MIN_ANGLE, MAX_ANGLE } from './core/constants.mjs?v=11'
-import { levels } from './core/levels.mjs?v=11'
-import { initialState, simulateShot, isMob } from './core/sim.mjs?v=11'
-import { Platform, readSave, writeSave } from './sdk/yandex.js?v=11'
-import { Sound } from './audio/sound.js?v=11'
-import { AssetManager } from './render/assets.js?v=11'
-import { Renderer } from './render/renderer.js?v=11'
-import { Hud } from './ui/hud.js?v=11'
-import { translate, languages } from './ui/i18n.js?v=11'
-import { requestAngle } from './ui/hint.js?v=11'
+import { RAD, MIN_ANGLE, MAX_ANGLE } from './core/constants.mjs?v=12'
+import { levels } from './core/levels.mjs?v=12'
+import { initialState, simulateShot, isMob } from './core/sim.mjs?v=12'
+import { endlessUnlocked, generateWave, newRun, nextWave } from './core/endless.mjs?v=12'
+import { Platform, readSave, writeSave } from './sdk/yandex.js?v=12'
+import { Sound } from './audio/sound.js?v=12'
+import { AssetManager } from './render/assets.js?v=12'
+import { Renderer } from './render/renderer.js?v=12'
+import { Hud } from './ui/hud.js?v=12'
+import { translate, languages } from './ui/i18n.js?v=12'
+import { requestAngle } from './ui/hint.js?v=12'
 
 const canvas=document.querySelector('#arena')
 const assets=new AssetManager(),sound=new Sound(),sdk=new Platform(),save=readSave()
@@ -41,6 +42,7 @@ const model={
 function refresh(){
   hud.update(model,save,txt,lang)
   canvas.dataset.level=model.state.id
+  canvas.dataset.wave=model.state.wave ?? ''
   canvas.dataset.balls=model.state.balls
   canvas.dataset.aim=!!model.aim
   canvas.dataset.hint=!!model.hint
@@ -109,19 +111,67 @@ async function loadArt(){
     refresh()
   }
 }
-window.addEventListener('resize',loadArt)
-function enter(id){
-  history.length=0
+window.addEventListener('resize',()=>{
+  if(model.mode==='map')refresh()
+  loadArt()
+})
+function loadState(state){
   renderer.effects.clear()
-  Object.assign(model,{state:initialState(levels[id-1]),aim:null,hint:null,flight:null,
-    mode:null,victoryPending:null,superBall:false,angle:Math.PI/2})
+  previousMenu=null
+  Object.assign(model,{state,aim:null,hint:null,flight:null,
+    mode:state.status==='playing'?null:state.status,victoryPending:null,superBall:false,angle:Math.PI/2})
   guide();refresh()
   loadArt()
+}
+function enter(id){
+  history.length=0
+  if(save.playingEndless){save.playingEndless=false;writeSave(save)}
+  loadState(initialState(levels[id-1]))
+}
+function startRun(run=newRun(crypto.getRandomValues(new Uint32Array(1))[0])){
+  history.length=0
+  let state=initialState(generateWave(run.seed,run.wave))
+  // Replay inputs instead of trusting a serialized board or collision state.
+  if(run.continued)state.balls++
+  for(const {angle,superBall} of run.shots){
+    if(state.status!=='playing')return startRun({...newRun(run.seed),wave:run.wave})
+    history.push({state,angle,superBall})
+    state=simulateShot(state,angle,{superBall}).nextState
+  }
+  save.playingEndless=true
+  save.endlessRun=run
+  if(state.status==='win')recordWave(state.wave)
+  writeSave(save)
+  loadState(state)
+}
+function recordWave(wave){
+  if(wave<=save.endlessBestWave)return
+  save.endlessBestWave=wave
+  // A reload can replay the winning shot just before SDK initialization.
+  queueMicrotask(()=>sdk.submitEndless(wave))
+}
+async function continueWave(){
+  if(model.mode!=='lose' || !model.state.wave || save.endlessRun.continued)return
+  model.busy=true
+  const granted=await reward()
+  model.busy=false
+  if(!granted)return
+  save.endlessRun.continued=true
+  startRun(save.endlessRun)
+}
+function advanceWave(){
+  const run=nextWave(save.endlessRun)
+  if(run.wave>=3)breakFlow(()=>maybeShowInterstitial('wave'),()=>startRun(run))
+  else startRun(run)
 }
 function undo(){
   if(!history.length)return
   const lastShot=history.pop()
-  save.stock=lastShot.stock;writeSave(save)
+  if(model.state.wave){
+    save.endlessRun.shots.pop()
+    if(lastShot.superBall)save.stock=Math.min(2,save.stock+1)
+  }else save.stock=lastShot.stock
+  writeSave(save)
   renderer.effects.clear()
   Object.assign(model,{...lastShot,mode:null,aim:null,hint:null})
   if(model.touch)preview(lastShot.angle)
@@ -160,7 +210,7 @@ async function bonus(key){
 function action(key,value){
   sound.unlock()
   if(model.busy || drag)return
-  if((model.flight || model.victoryPending) && !['pause','resume','map','select','back','language','sound'].includes(key))return
+  if((model.flight || model.victoryPending) && !['pause','resume','map','chapter','endless','select','back','language','sound'].includes(key))return
   switch(key){
     case 'aimLeft':
     case 'aimRight':
@@ -175,10 +225,23 @@ function action(key,value){
     case 'resume': model.mode=null;break
     case 'sound': save.userMute=!save.userMute;writeSave(save);break
     case 'language': save.language=value;writeSave(save);language(value);break
-    case 'map': previousMenu=model.mode;model.mode='map';break
-    case 'back': model.mode=previousMenu;break
+    case 'map':
+      previousMenu=model.mode
+      model.mapChapter=Math.floor(((model.state.wave?save.unlockedLevel:model.state.id)-1)/8)
+      model.mode='map'
+      break
+    case 'chapter': model.mapChapter=value;break
+    case 'back': model.mode=previousMenu==='pause'?null:previousMenu;break
+    case 'endless':
+      if(!endlessUnlocked(save))return
+      if(!model.state.wave)startRun(save.endlessRun ?? undefined)
+      else if(previousMenu==='win')advanceWave()
+      else {model.mode=previousMenu==='lose'?'lose':null;guide();refresh()}
+      return
+    case 'continueWave': continueWave();return
     case 'select': if(value<=save.unlockedLevel)enter(value);return
     case 'next': {
+      if(model.state.wave){advanceWave();return}
       const target=model.state.id+1
       // No ad after the very first level: the player is still learning the rules.
       if(target>=3)breakFlow(()=>maybeShowInterstitial('next'),()=>enter(target))
@@ -187,6 +250,10 @@ function action(key,value){
     }
     case 'retry':
     case 'restart': {
+      if(model.state.wave){
+        breakFlow(()=>maybeShowInterstitial('restartRun'),()=>startRun())
+        return
+      }
       const id=model.state.id
       // A stray restart click before the first shot must not trigger an ad.
       if(id>=2 && history.length)breakFlow(()=>maybeShowInterstitial(key),()=>enter(id))
@@ -203,7 +270,9 @@ function action(key,value){
 function fire(shot){
   const {state,angle,superBall}=model
   history.push({state,angle,superBall,stock:save.stock})
-  if(superBall){save.stock--;writeSave(save)}
+  if(superBall)save.stock--
+  if(state.wave)save.endlessRun.shots.push({angle:shot.events[0].angleRad,superBall})
+  if(state.wave || superBall)writeSave(save)
   model.state={...state,balls:state.balls-1}
   model.flight={shot,distance:0,index:0,freeze:0}
   model.aim=model.guide=model.hint=null
@@ -211,8 +280,11 @@ function fire(shot){
 }
 function beginVictory(s){
   model.victoryPending={elapsed:0,quiet:0}
-  save.stars[s.id-1]=Math.max(save.stars[s.id-1],3-Math.max(0,s.maxBalls-s.balls-s.par))
-  save.unlockedLevel=Math.max(save.unlockedLevel,Math.min(32,s.id+1))
+  if(s.wave)recordWave(s.wave)
+  else {
+    save.stars[s.id-1]=Math.max(save.stars[s.id-1],3-Math.max(0,s.maxBalls-s.balls-s.par))
+    save.unlockedLevel=Math.max(save.unlockedLevel,Math.min(32,s.id+1))
+  }
   writeSave(save)
   refresh()
 }
@@ -396,7 +468,8 @@ function frame(now){
   renderer.draw(model,active?dt:0,txt)
   requestAnimationFrame(frame)
 }
-enter(1)
+if(save.playingEndless && save.endlessRun && endlessUnlocked(save))startRun(save.endlessRun)
+else enter(1)
 frame(performance.now())
 layoutBanner()
 window.addEventListener('resize',layoutBanner)

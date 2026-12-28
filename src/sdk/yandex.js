@@ -1,8 +1,18 @@
 const KEY='ricochet-architect'
+function readRun(run){
+  if(!Number.isInteger(run?.seed) || run.seed<0 || run.seed>0xffffffff ||
+     !Number.isSafeInteger(run.wave) || run.wave<1 || !Array.isArray(run.shots) ||
+     run.shots.length>8 || !run.shots.every(s=>Number.isFinite(s?.angle) &&
+       s.angle>0 && s.angle<Math.PI && typeof s.superBall==='boolean'))return null
+  return {seed:run.seed,wave:run.wave,shots:run.shots,continued:run.continued===true}
+}
 export function readSave(){
   let s
   try {s=JSON.parse(localStorage.getItem(KEY))} catch {}
   return {
+    endlessBestWave:Number.isSafeInteger(s?.endlessBestWave)?Math.max(0,s.endlessBestWave):0,
+    endlessRun:readRun(s?.endlessRun),
+    playingEndless:s?.playingEndless===true,
     unlockedLevel:Number.isInteger(s?.unlockedLevel)?Math.max(1,Math.min(32,s.unlockedLevel)):1,
     userMute:s?.userMute===true,
     language:['ru','en','tr'].includes(s?.language)?s.language:null,
@@ -79,6 +89,20 @@ export class Platform {
     if(!this.sdk || active===this.playing)return
     this.playing=active
     this.sdk.features?.GameplayAPI?.[active?'start':'stop']()
+  }
+  async submitEndless(bestWave){
+    try {
+      if(!this.sdk && this.connected)await this.connected
+      const sdk=this.sdk
+      const player=await sdk?.getPlayer?.()
+      if(!player?.isAuthorized?.())return false
+      if(sdk.leaderboards?.setScore)await sdk.leaderboards.setScore('endless',bestWave)
+      else {
+        const board=await sdk.getLeaderboards()
+        await board.setLeaderboardScore('endless',bestWave)
+      }
+      return true
+    } catch {return false}
   }
   async reward(onOpen) {
     if(!this.sdk && this.connected)await this.connected

@@ -1,4 +1,4 @@
-import { glow, oval, poly, seedRandom, spark } from './draw.js?v=11'
+import { glow, oval, poly, seedRandom, spark } from './draw.js?v=12'
 
 const ink='#2B170E', duration=.76, shake=.2
 const colors={

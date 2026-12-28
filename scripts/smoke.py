@@ -314,6 +314,7 @@ def smoke(browser, url, w, h, out):
     for n in [9, 10, 12, 16, 17, 19, 20, 24, 25, 29, 32, 1]:
         click('pause')
         click('map')
+        page.locator(f'button[data-chapter="{(n-1)//8+1}"]').click()
         page.locator(f'button[data-level="{n}"]').click()
         wait('level', n)
         art(n)
