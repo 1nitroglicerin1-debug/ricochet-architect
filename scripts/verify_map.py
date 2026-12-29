@@ -163,7 +163,7 @@ def endless(browser,url,errors):
     for wave in (1,2):
         page.wait_for_selector(f'#arena[data-wave="{wave}"]')
         route=page.evaluate("""async run=>{
-          const {generateWave}=await import('./src/core/endless.mjs?v=12')
+          const {generateWave}=await import('./src/core/endless.mjs?v=13')
           return generateWave(run.seed,run.wave).solution
         }""",page.evaluate(SAVE+'.endlessRun'))
         for i,a in enumerate(route):

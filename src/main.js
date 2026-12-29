@@ -1,14 +1,14 @@
-import { RAD, MIN_ANGLE, MAX_ANGLE } from './core/constants.mjs?v=12'
-import { levels } from './core/levels.mjs?v=12'
-import { initialState, simulateShot, isMob } from './core/sim.mjs?v=12'
-import { endlessUnlocked, generateWave, newRun, nextWave } from './core/endless.mjs?v=12'
-import { Platform, readSave, writeSave } from './sdk/yandex.js?v=12'
-import { Sound } from './audio/sound.js?v=12'
-import { AssetManager } from './render/assets.js?v=12'
-import { Renderer } from './render/renderer.js?v=12'
-import { Hud } from './ui/hud.js?v=12'
-import { translate, languages } from './ui/i18n.js?v=12'
-import { requestAngle } from './ui/hint.js?v=12'
+import { RAD, MIN_ANGLE, MAX_ANGLE } from './core/constants.mjs?v=13'
+import { levels } from './core/levels.mjs?v=13'
+import { initialState, simulateShot, isMob } from './core/sim.mjs?v=13'
+import { endlessUnlocked, generateWave, newRun, nextWave } from './core/endless.mjs?v=13'
+import { Platform, readSave, writeSave } from './sdk/yandex.js?v=13'
+import { Sound } from './audio/sound.js?v=13'
+import { AssetManager } from './render/assets.js?v=13'
+import { Renderer } from './render/renderer.js?v=13'
+import { Hud } from './ui/hud.js?v=13'
+import { translate, languages } from './ui/i18n.js?v=13'
+import { requestAngle } from './ui/hint.js?v=13'
 
 const canvas=document.querySelector('#arena')
 const assets=new AssetManager(),sound=new Sound(),sdk=new Platform(),save=readSave()
@@ -292,14 +292,9 @@ function settleVictory(dt){
   const pending=model.victoryPending
   pending.elapsed+=dt
   // Keep playing any remaining flight events, including chained explosions.
-  if(pending.elapsed<1.6 && (model.flight || renderer.effects.active || sound.playing))return
+  if(model.flight || (pending.elapsed<1.6 && (renderer.effects.active || sound.playing)))return
   pending.quiet+=dt
   if(pending.quiet<.2)return
-  if(model.flight){
-    model.state=model.flight.shot.nextState
-    model.flight=null
-    model.superBall=false
-  }
   model.victoryPending=null
   model.mode='win'
   refresh()
@@ -314,9 +309,13 @@ function play(dt){
     const e=events[f.index++]
     if(e.type==='LEVEL_WIN')continue
     sound.play(e.type);renderer.effects.emit(e)
-    if(['MOB_HIT','BOMB_EXPLODE','ORB_BOOST'].includes(e.type)){
+    if(e.type==='RELAY_TURN')model.state.items=model.state.items.map(i=>i.id===e.id?{...i,angle:e.angle}:i)
+    if(e.type==='PHASE_SHIFT')model.state.tick=e.tick
+    if(e.type==='PRISM_PLACED')model.state.prisms=[...model.state.prisms,e]
+    if(e.type==='PRISM_EVICTED')model.state.prisms=model.state.prisms.filter(p=>p.id!==e.id)
+    if(['MOB_HIT','BOMB_EXPLODE','ORB_BOOST','SPORE_BURST'].includes(e.type)){
       model.state.items=model.state.items.filter(i=>i.id!==e.id)
-      if(e.type==='MOB_HIT' && !model.state.items.some(isMob))beginVictory(f.shot.nextState)
+      if(e.type==='MOB_HIT' && f.shot.nextState.status==='win' && !model.state.items.some(isMob))beginVictory(f.shot.nextState)
     }
     if(e.type==='BLOCK_CRACK')model.state.tiles=model.state.tiles.filter(t=>t.id!==e.id)
     if(['MOB_HIT','BOMB_EXPLODE','SHIELD_BLOCK'].includes(e.type)){
@@ -324,8 +323,7 @@ function play(dt){
       return
     }
   }
-  const end=f.shot.segments.at(-1)
-  if(end && f.distance<end.distance+end.length)return
+  if(f.distance<f.shot.distance)return
   const s=model.state=f.shot.nextState
   model.superBall=false
   model.flight=null

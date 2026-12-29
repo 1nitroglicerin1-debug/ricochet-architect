@@ -1,7 +1,7 @@
-import { oval,rect,poly,grad,glow,seedRandom,spark } from './draw.js?v=12'
-import { nineSlice } from './assets.js?v=12'
-import { exposedFaces,polygon } from '../core/sim.mjs?v=12'
-import { WIDTH,HEIGHT,cannonX,cannonY,RADIUS } from '../core/constants.mjs?v=12'
+import { oval,rect,poly,grad,glow,seedRandom,spark } from './draw.js?v=13'
+import { nineSlice } from './assets.js?v=13'
+import { exposedFaces,polygon,direction,activeBarrier,devices } from '../core/sim.mjs?v=13'
+import { WIDTH,HEIGHT,cannonX,cannonY,RADIUS,RAD } from '../core/constants.mjs?v=13'
 
 const ink='#0b2431', gold=['#fff5b0','#ffbe32','#ac5719']
 function jewel(c,x,y,size,color) {
@@ -102,11 +102,11 @@ function masonry(c,stone,temple) {
 }
 
 // Staggered world-space facets and branching, tapered inclusions in the stone.
-function crystal(c,stone,ice) {
+function crystal(c,stone,ice,amethyst) {
   const rnd=seedRandom(ice?984:802)
   c.fillStyle=grad(c,0,HEIGHT,stone.face)
   c.fillRect(0,0,WIDTH,HEIGHT)
-  const light=ice?'#e7ffff':'#ab8b83', dark=ice?'#1e70bb':'#1c151f'
+  const light=amethyst?'#ffc9ff':ice?'#e7ffff':'#ab8b83', dark=amethyst?'#441476':ice?'#1e70bb':'#1c151f'
   let prev
   for(let y=-1;y<HEIGHT+1.5;y+=1.17){
     const row=[]
@@ -372,6 +372,63 @@ function relief(c,faces,id,stone) {
   }
 }
 
+// Patterns are drawn in world space inside the union of the wall polygons.
+function reef(c,stone) {
+  masonry(c,stone,false)
+  const rnd=seedRandom(583)
+  for(let n=0;n<115;n++){
+    const x=rnd()*WIDTH,y=rnd()*HEIGHT
+    for(let k=0;k<4;k++){
+      const r=.017+rnd()*.048,u=x+rnd()*.22,v=y+rnd()*.16
+      oval(c,u,v+.02,r,r*.75,'#b3ffde64')
+      oval(c,u,v,r,r*.76,'#133d4c98')
+    }
+    if(n%4)continue
+    c.save();c.translate(x,y);c.rotate(rnd()*2-1)
+    for(const [color,w] of [['#66313d',.079],['#ff9375',.045]]){
+      poly(c,[0,0,.03,-.13,-.02,-.26,.02,-.36],null,color,w)
+      poly(c,[.03,-.13,.14,-.2,.15,-.29],null,color,w)
+      poly(c,[.02,-.09,-.09,-.15,-.11,-.22],null,color,w)
+    }
+    c.restore()
+  }
+}
+
+function slate(c,stone) {
+  const rnd=seedRandom(230)
+  c.fillStyle=stone.bevel[3];c.fillRect(0,0,WIDTH,HEIGHT)
+  for(let y=-.6;y<HEIGHT+.5;y+=.43){
+    for(let x=-rnd()*2;x<WIDTH;){
+      const w=1.2+1.6*rnd(),d=.09+rnd()*.18
+      poly(c,[x,y+.06,x+w-d,y-.06,x+w,y+.32,x+w-.16,y+.5,x+.12,y+.57],
+        grad(c,y,.58,stone.face),stone.bevel[3],.028)
+      poly(c,[x+.04,y+.095,x+w-d,y-.027,x+w-.42,y+.03],'#f4b2ff48')
+      if(rnd()<.48){
+        const a=x+.32+rnd()*(w-.6)
+        for(let i=0;i<5;i++){
+          const u=a+rnd()*.28,v=y+.06+rnd()*.18,r=.014+.022*rnd()
+          glow(c,u,v,r*3.4,'#a8ff63ba')
+          oval(c,u,v,r,r,'#efffab')
+        }
+      }
+      x+=w-.1
+    }
+  }
+}
+
+function brass(c,stone) {
+  c.fillStyle=grad(c,0,HEIGHT,stone.face); c.fillRect(0,0,WIDTH,HEIGHT)
+  for(let y=0;y<HEIGHT;y++)for(let x=0;x<WIDTH;x++){
+    rect(c,x+.024,y+.014,.952,.972,.091,grad(c,y,1,stone.face),stone.bevel[3],.048)
+    rect(c,x+.08,y+.065,.84,.83,.08,grad(c,y,.87,['#918889','#4c494f','#67595a','#312c34']),gold[1],.028)
+    for(const u of [.15,.85])for(const v of [.15,.77])rivet(c,x+u,y+v,.056,gold)
+    for(let j=0;j<3;j++){
+      const v=y+.32+j*.124
+      rect(c,x+.25,v,.5,.067,.033,'#32282a','#bc9a6f',.012)
+    }
+  }
+}
+
 function walls(c,{tiles,chapterId:id},faces,p,mirror) {
   const u=c.getTransform().a,shape=new Path2D(),{stone}=p
   for(const t of tiles){
@@ -393,7 +450,10 @@ function walls(c,{tiles,chapterId:id},faces,p,mirror) {
   c.save()
   c.clip(shape)
   if(['forest','desert'].includes(id))masonry(c,stone,id==='desert')
-  else crystal(c,stone,id==='glacier')
+  else if(id==='sunken')reef(c,stone)
+  else if(id==='mushroom')slate(c,stone)
+  else if(id==='clockwork')brass(c,stone)
+  else crystal(c,stone,id==='glacier' || id==='crystal',id==='crystal')
   blackGlass(c,tiles)
   for(const t of tiles)if(t.type==='fragile_block')fracture(c,t,stone.fragile)
   stoneGrain(c)
@@ -480,8 +540,8 @@ export function prism(c,item,ghost,evict,time) {
 }
 
 // Ratios measured from the top of the cropped barrels to their axle and bore.
-const axle={forest:.65,lava:.55,glacier:.53,desert:.70}
-const barrelHeight={forest:1.5,lava:1.36,glacier:1.34,desert:1.47}
+const axle={forest:.65,lava:.55,glacier:.53,desert:.70,sunken:.772,mushroom:.77,crystal:.78,clockwork:.773}
+const barrelHeight={forest:1.5,lava:1.36,glacier:1.34,desert:1.47,sunken:1.348,mushroom:1.35,crystal:1.334,clockwork:1.345}
 export const muzzle=id=>barrelHeight[id]*(axle[id]-.08)
 export function cannon(c,id,p,assets,angle,kick,superBall) {
   c.save(); c.translate(cannonX,cannonY)
@@ -551,7 +611,7 @@ function slime(c,id,t) {
   const tones={
     forest:['#ffbd7d','#ff5e55','#c11954'], lava:['#fffcad','#ffbf1e','#f1461a'],
     glacier:['#ffb2ff','#cc6bff','#6936d7'],desert:['#cfff7b','#7ad736','#129778']
-  }[id]
+  }[id] ?? gold
   for(const s of [-1,1]){
     c.save(); c.scale(s,1)
     poly(c,[.11,-.27,.35,-.53,.39,-.25,.25,-.08],grad(c,-.53,.34,gold),ink,.042)
@@ -584,6 +644,10 @@ const bodies={
   lava:[[96,133,89,85],[91,119,80,96],[103,133,93,87]],
   glacier:[[111,113,102,101],[96,116,90,99],[102,135,90,86]],
   desert:[[112,94,105,89],[114,105,95,96],[84,134,74,87]],
+  sunken:[[112,99,87,87],[99,119,94,94],[111,115,86,86]],
+  mushroom:[[105,122,92,92],[111,136,93,93],[76,121,91,91]],
+  crystal:[[104,134,89,89],[111,130,92,92],[102,131,88,88]],
+  clockwork:[[103,140,94,94],[110,119,92,92],[112,123,92,92]],
   bomb:[105,154,102,101],energy_orb:[128,113,100,100],
   portal_a:[128,128,119,119],portal_b:[128,128,119,119]
 }
@@ -592,7 +656,79 @@ function body(c,img,[x,y,rx,ry],scale=1){
   c.drawImage(img,-x*sx,-y*sy,img.width*sx,img.height*sy)
 }
 
-export function entity(c,i,id,assets,time,reaction,unit,txt) {
+const auras=new WeakMap()
+const bleed=22
+// Bake the dilated alpha, bright lip and soft falloff once per decoded sprite.
+// The original is painted over this layer, preserving eyes and internal highlights.
+export function getSpriteAura(img,color,glowPx=4) {
+  if(!auras.has(img))auras.set(img,new Map())
+  const cache=auras.get(img),key=color+':'+glowPx
+  if(cache.has(key))return cache.get(key)
+  const mask=document.createElement('canvas'),out=document.createElement('canvas')
+  out.width=mask.width=img.width+2*bleed
+  out.height=mask.height=img.height+2*bleed
+  const g=mask.getContext('2d'),c=out.getContext('2d')
+  for(let j=0;j<16;j++){
+    const a=j*Math.PI/8
+    g.drawImage(img,bleed+glowPx*Math.cos(a),bleed+glowPx*Math.sin(a))
+  }
+  g.globalCompositeOperation='source-in'
+  const accent=color==='#d88cff'?'#ffd25a':color==='#48ffb3'?'#ffe570':color==='#ff6045'?'#ffbf43':color
+  g.fillStyle=grad(g,bleed,img.height,[accent,color,color,accent])
+  g.fillRect(0,0,mask.width,mask.height)
+  c.shadowBlur=glowPx*3.5;c.shadowColor=color
+  c.drawImage(mask,0,0);c.drawImage(mask,0,0)
+  c.shadowBlur=0
+  c.globalCompositeOperation='destination-out'
+  c.drawImage(img,bleed,bleed)
+  cache.set(key,out)
+  return out
+}
+
+function medallion(c,n) {
+  c.save()
+  c.translate(0,.451)
+  const shield=[-.26,-.12,-.14,-.15,0,-.183,.14,-.15,.26,-.12,.24,.068,.15,.142,0,.192,-.15,.142,-.24,.068]
+  poly(c,shield,grad(c,-.18,.37,['#fff6b0','#dd943b','#9c501f','#ffce60']),'#321c22',.044)
+  c.save();c.scale(.87,.78)
+  poly(c,shield,grad(c,-.18,.36,['#68442e','#2f2023','#16131c']),'#ffdf87',.012)
+  c.restore()
+  for(const x of [-.22,.22])oval(c,x,-.064,.017,.017,'#fff0b0')
+  c.scale(.01,.01)
+  c.font='900 23px "Segoe UI", Arial, sans-serif'
+  c.textAlign='center';c.textBaseline='middle'
+  c.fillStyle='#ffefbb';c.fillText('×'+n,0,0,36)
+  c.restore()
+}
+
+function ward(c,i,blocked) {
+  c.save()
+  c.rotate(-direction(i.shieldDir))
+  const color=blocked?'#ff7646':'#75efff'
+  c.beginPath();c.arc(0,0,.485,-70*RAD,70*RAD)
+  for(const [stroke,w] of [['#321c20',.115],['#d19551',.086],['#62391e',.053],[color,.032]]){
+    c.strokeStyle=stroke;c.lineWidth=w;c.stroke()
+  }
+  jewel(c,.485,0,.088,color)
+  c.restore()
+}
+
+function device(c,i,img,tick,motion) {
+  const {type}=i
+  let width=.84, height=img?width*img.height/img.width:.72
+  if(type==='oneway_gate' || type==='phase_barrier'){
+    c.rotate(Math.PI/2-direction(i.orientation))
+    height/=width; width=1
+    if(type==='phase_barrier' && !activeBarrier(i,tick))c.globalAlpha=.31
+  }
+  if(type==='rotary_relay')c.rotate(-((i.angle ?? 0)-45*motion)*RAD+Math.PI/4)
+  if(type==='clock_gear')c.rotate(-motion*Math.PI/2)
+  if(type==='anemone_bumper')c.scale(1+.15*motion,1-.23*motion)
+  if(img)c.drawImage(img,-width/2,-height/2,width,height)
+  else rect(c,-width/2,-height/2,width,height,.12,'#653c28','#ffdf77',.04)
+}
+
+export function entity(c,i,id,assets,time,reaction,unit,txt,tick,motion=0) {
   c.save(); c.translate(i.x+.5,i.y+.5)
   const mob=i.type.startsWith('mob_'), n=Number(i.type.at(-1))
   const img=assets.get(mob?'mobs/'+id+'_'+n:'objects/'+i.type)
@@ -605,28 +741,28 @@ export function entity(c,i,id,assets,time,reaction,unit,txt) {
   }
   if(mob){
     c.save()
-    // Leave room for the enlarged sprite at the peak of its hit reaction.
-    c.translate(reaction==='MOB_HIT'?.006*Math.sin(time*71):0,.009*Math.sin(t))
-    if(reaction==='MOB_HIT'){
-      oval(c,0,0,.52,.52,'#ff585424','#ffaf58',.031)
-      for(let j=0;j<4;j++) { c.rotate(Math.PI/2);poly(c,[0,.44,0,.6],null,'#fff4bf',.04) }
-    }
-    if(img)body(c,img,bodies[id][n-1],1.1)
-    else {c.translate(0,.04);c.scale(.83,.9);slime(c,id,t)}
+    const hit=reaction==='MOB_HIT', blocked=reaction==='SHIELD_BLOCK'
+    if(img){
+      const shape=bodies[id][n-1]
+      const color=hit?'#48ffb3':blocked?'#ff6045':n===2?'#57e6ff':n>=3?'#d88cff':null
+      const aura=(tone,px,alpha)=>{
+        const layer=getSpriteAura(img,tone,px)
+        const [x,y,rx,ry]=shape
+        c.globalAlpha=alpha
+        body(c,layer,[x+bleed,y+bleed,rx,ry],1.1)
+        c.globalAlpha=1
+      }
+      if(i.trait==='volatile')aura('#c2ff59',6,.72+.26*Math.sin(t*2))
+      if(color && (n>1 || i.trait || i.shieldDir!=null))aura(color,hit?6:blocked?3:4,hit?.82+.18*Math.sin(t*3):.87+.12*Math.sin(t))
+      body(c,img,shape,1.1)
+      if(hit || blocked)spark(c,.32,-.32,.081+.033*Math.sin(t*3),hit?'#fff39b':'#ffb847')
+    } else {c.translate(0,.04);c.scale(.83,.9);slime(c,id,t)}
     c.restore()
-    if(n>1){
-      const color=n===2?'#64eeff':'#ff9bfa'
-      const stroke=Math.max(.018,1/unit)
-      oval(c,0,0,RADIUS,RADIUS,null,'#111531aa',stroke*2)
-      oval(c,0,0,RADIUS,RADIUS,color+'0b',color,stroke)
-      oval(c,-.22,-.28,.07,.018,'#fff',null,0,-.67)
-      pill(c,txt.mult(n),color,unit)
-    }
-    if(reaction==='SHIELD_BLOCK'){
-      spark(c,.3,-.4,.15+.07*Math.sin(time*10),'#fff')
-      oval(c,0,0,.24,.24,'#c5303fdd','#fff1d8',.052)
-      poly(c,[-.17,.17,.17,-.17],null,'#fff1d8',.052)
-    }
+    if(i.shieldDir!=null)ward(c,i,blocked)
+    if(i.trait==='splitter')jewel(c,.29,-.29,.109,'#ac89ff')
+    if(n>1)medallion(c,n)
+  } else if(devices.includes(i.type)){
+    device(c,i,img,tick,motion)
   } else if(img){
     body(c,img,bodies[i.type],i.type==='bomb'?1.1:1)
   }

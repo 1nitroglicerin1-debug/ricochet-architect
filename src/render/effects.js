@@ -1,7 +1,9 @@
-import { glow, oval, poly, seedRandom, spark } from './draw.js?v=12'
+import { glow, oval, poly, seedRandom, spark } from './draw.js?v=13'
 
 const ink='#2B170E', duration=.76, shake=.2
 const colors={
+  SPORE_BURST:'#baff64', BALL_SPLIT:'#eca5ff', LINK_REVIVE:'#ffe68e',
+  PAD_BOOST:'#afff8a', GATE_PASS:'#ffdb5e', GEAR_HIT:'#ffbd62',
   BLOCK_CRACK:'#fcbd67', MOB_HIT:'#ff647f', PRISM_PLACED:'#46ffdf',
   BOUNCE:'#fff87d', SHIELD_BLOCK:'#7adcff', ORB_BOOST:'#fff079', PORTAL_JUMP:'#daa2ff'
 }
@@ -104,13 +106,19 @@ function explosion(c,{x,y,age,puffs,rays}) {
 }
 
 export class Effects {
+  motions=new Map()
+  links=[]
+  motion(id){return this.motions.get(id) ?? 0}
   blasts=[]
   sparks=[]
   get active(){return this.blasts.length>0 || this.sparks.length>0}
   clear(){
-    this.blasts.length=this.sparks.length=0
+    this.motions.clear()
+    this.links.length=this.blasts.length=this.sparks.length=0
   }
-  emit({x,y,type,blast}){
+  emit({x,y,id,type,blast,fromX,fromY}){
+    if(['GEAR_HIT','BUMPER_HIT','RELAY_TURN'].includes(type))this.motions.set(id,1)
+    if(type==='LINK_REVIVE')this.links.push({x,y,fromX,fromY,age:0,life:.42})
     const rnd=seedRandom(Math.floor(x*233+y*16))
     if(type==='BOMB_EXPLODE'){
       if(this.blasts.length===3)this.blasts.shift()
@@ -131,7 +139,11 @@ export class Effects {
   advance(dt){
     if(dt<=0)return
     const step=Math.min(.05,dt)
-    for(const list of [this.blasts,this.sparks]){
+    for(const [id,t] of this.motions){
+      if(t<=step*5)this.motions.delete(id)
+      else this.motions.set(id,t-step*5)
+    }
+    for(const list of [this.blasts,this.sparks,this.links]){
       let kept=0
       for(const effect of list){
         effect.age+=step
@@ -148,6 +160,11 @@ export class Effects {
     return [amplitude*Math.cos(142*age),amplitude*Math.sin(142*age)]
   }
   draw(c){
+    for(const l of this.links){
+      const f=1-l.age/l.life
+      poly(c,[l.fromX,l.fromY,l.x,l.y],null,'#fff2a1',.09*f)
+      spark(c,l.x,l.y,.56*f,'#fffbd5')
+    }
     for(const b of this.blasts)explosion(c,b)
     for(const s of this.sparks){
       const u=s.age/s.life,d=s.age*(1-.5*u)

@@ -1,8 +1,11 @@
-import { MIN_ANGLE, MAX_ANGLE, STEP, RAD } from './constants.mjs?v=12'
-import { simulateShot } from './sim.mjs?v=12'
+import { MIN_ANGLE, MAX_ANGLE, STEP, RAD } from './constants.mjs?v=13'
+import { simulateShot } from './sim.mjs?v=13'
 
 const ids = list => list.map(i => i.id).join(',')
-export const stateKey = s => [s.items,s.tiles,s.prisms].map(ids).join('|')
+export const stateKey = s => [
+  s.items.map(i=>i.type==='rotary_relay' ? i.id+'@'+(i.angle ?? 0) : i.id).join(','),
+  ids(s.tiles),ids(s.prisms),s.tick ?? 0
+].join('|')
 
 // One yield per sample. Consumers can bound work without introducing clocks in core.
 export function* buckets(state, options = {}, seen = new Set()) {

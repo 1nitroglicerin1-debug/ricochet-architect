@@ -3,6 +3,8 @@ const words={
   chapter:['Глава','Chapter','Bölüm'],level:['Уровень','Level','Seviye'],
   forest:['Лес','Forest','Orman'],lava:['Лава','Lava','Lav'],
   glacier:['Ледник','Glacier','Buzul'],desert:['Пустыня','Desert','Çöl'],
+  sunken:['Руины','Sunken Ruins','Batık Harabeler'],mushroom:['Грибница','Mycelium','Mantarlar'],
+  crystal:['Кристалл','Crystal','Kristal'],clockwork:['Башня часов','Clocktower','Saat Kulesi'],
   balls:['Шары','Balls','Toplar'],fifo:['Призмы','Prisms','Prizmalar'],
   fire:['Выстрел','Fire','Ateş'],
   aimLeft:['Повернуть влево','Aim left','Sola çevir'],

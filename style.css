@@ -20,6 +20,22 @@ body::before {
   --paper:#ecf6fc; --shade:#cde4f2; --text:#193857; --lip:#436888;
 }
 [data-biome=desert] { --wood:#5d3525; --base:#3e2016; --trim:#e6b25c; --accent:#ffe1a0 }
+[data-biome=sunken] {
+  --wood:#28514d; --base:#163337; --trim:#dea662; --accent:#ffda8b;
+  --paper:#fff1d3; --shade:#e1c699; --text:#244043; --lip:#99603c;
+}
+[data-biome=mushroom] {
+  --wood:#54364c; --base:#321d31; --trim:#ce8c59; --accent:#ffd986;
+  --paper:#ffecd4; --shade:#e4bb9b; --text:#522535; --lip:#8b4550;
+}
+[data-biome=crystal] {
+  --wood:#554062; --base:#312343; --trim:#e5b16a; --accent:#ffe3a3;
+  --paper:#fff1e0; --shade:#e6c6bf; --text:#422859; --lip:#895176;
+}
+[data-biome=clockwork] {
+  --wood:#5b3e31; --base:#302122; --trim:#e8a24b; --accent:#ffda80;
+  --paper:#ffefcf; --shade:#dbb785; --text:#47291d; --lip:#914423;
+}
 main { height:100dvh; display:flex; align-items:center; justify-content:center; gap:clamp(12px,3vw,60px); padding:10px }
 #arena { width:min(calc((100dvh - 20px)*.718045),52vw); aspect-ratio:7.64/10.64; cursor:crosshair; flex:none; filter:drop-shadow(0 6px 6px #041e2a62) }
 aside { width:min(19vw,26vh,250px); font-size:clamp(13px, min(2.42vh,1.66vw),24px); display:flex; flex-direction:column; gap:1.04em; align-items:stretch }

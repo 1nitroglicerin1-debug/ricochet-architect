@@ -1,20 +1,23 @@
-import { CHAPTERS, WIDTH, HEIGHT } from '../core/constants.mjs?v=12'
+import { CHAPTERS, WIDTH, HEIGHT } from '../core/constants.mjs?v=13'
 
+import { devices } from '../core/sim.mjs?v=13'
+
+export const newBiomes=['sunken','mushroom','crystal','clockwork']
 const ui=['btn_undo','btn_hint','btn_super','btn_restart','btn_pause','star_full','star_empty','ad_badge'].map(k=>'ui/'+k)
-const objects=['bomb','fragile_block','energy_orb','portal_a','portal_b','ice_mirror']
+const objects=['bomb','fragile_block','energy_orb','portal_a','portal_b','ice_mirror',...devices]
 export const projectile=id=>id==='desert'?'orb_icon':'orb_icon_'+id
 const chapter=id=>[
   'ui/'+projectile(id),...(id==='lava'?['tiles/lava_wall_alt']:[]),
   'frames/frame_'+id,'cannons/barrel_'+id,'cannons/base_'+id,
   ...[1,2,3].map(n=>'mobs/'+id+'_'+n),
-  ...['floor_a','floor_b','wall','wedge'].map(k=>'tiles/'+id+'_'+k)
+  ...(CHAPTERS.includes(id)?['floor_a','floor_b','wall','wedge'].map(k=>'tiles/'+id+'_'+k):[])
 ]
 export const manifest=[
   ...ui,...objects.map(k=>'objects/'+k),'tiles/obsidian_wall',
-  ...CHAPTERS.flatMap(id=>[...chapter(id),'bg/bg_'+id,'bg/bg_'+id+'_mobile'])
+  ...[...CHAPTERS,...newBiomes].flatMap(id=>[...chapter(id),'bg/bg_'+id,'bg/bg_'+id+'_mobile'])
 ].map(key=>key+'.webp')
 
-export const assetVersion=12
+export const assetVersion=13
 const root = new URL('../../assets/',import.meta.url)
 async function readManifest() {
   try {
@@ -70,7 +73,8 @@ export function nineSlice(ctx,img,id) {
   // The source rails have different transparent margins, especially below the ice.
   // Align each inner lip independently and clip all decoration outside the board.
   const {a:u,e:x,f:y}=ctx.getTransform()
-  const [side,top,bottom]={forest:[69,70,68],lava:[66,66,65],glacier:[55,54,65],desert:[62,62,62]}[id]
+  const [side,top,bottom]={forest:[69,70,68],lava:[66,66,65],glacier:[55,54,65],desert:[62,62,62],
+    sunken:[56,57,56],mushroom:[68,68,62],crystal:[61,62,60],clockwork:[45,45,45]}[id]
   const pad=.30*u, cut=92, mid=img.width-2*cut
   function slices(start,length,first,last){
     const lo=Math.round(start-pad),hi=Math.round(start+length*u+pad)

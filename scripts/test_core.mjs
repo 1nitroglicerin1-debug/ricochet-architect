@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { initialState, simulateShot, exposedFaces } from '../src/core/sim.mjs'
 import { MAX_BOUNCES, EPS, RAD, cannonX, cannonY } from '../src/core/constants.mjs'
+import { stateKey } from '../src/core/solver.mjs'
 import { parse, levels } from '../src/core/levels.mjs'
 import { Effects } from '../src/render/effects.js'
 import { manifest, assetVersion, projectile } from '../src/render/assets.js'
@@ -21,12 +22,12 @@ function blocked(shot){
 test('standalone pure core and exact asset whitelist',()=>{
   const root=new URL('../src/core/',import.meta.url)
   for(const name of readdirSync(root))assert.doesNotMatch(readFileSync(new URL(name,root),'utf8'),/\b(document|window|Canvas|Math\.random)\b/)
-  assert.equal(manifest.length,68)
-  assert.equal(new Set(manifest).size,68)
+  assert.equal(manifest.length,112)
+  assert.equal(new Set(manifest).size,112)
   assert.ok(manifest.every(s=>s.endsWith('.webp')))
   const index=new URL('../assets/manifest.json',import.meta.url)
   assert.deepEqual(JSON.parse(readFileSync(index,'utf8')),{version:assetVersion,files:manifest})
-  for(const id of ['forest','lava','glacier','desert']){
+  for(const id of ['forest','lava','glacier','desert','sunken','mushroom','crystal','clockwork']){
     assert.ok(manifest.includes('ui/'+projectile(id)+'.webp'))
     assert.ok(manifest.includes('bg/bg_'+id+'.webp'))
     assert.ok(manifest.includes('bg/bg_'+id+'_mobile.webp'))
@@ -179,4 +180,176 @@ test('chain VFX stay bounded, freeze on pause and return the camera to zero',()=
   fx.emit({type:'BOMB_EXPLODE',x:3,y:3})
   fx.clear()
   assert.deepEqual(fx.offset(),[0,0])
+})
+
+const item=(type,x,y,extra={})=>({id:String(x)+y,type,x,y,...extra})
+const arena=(items,tiles=[])=>initialState({items,tiles,maxBalls:5,fifoLimit:3})
+function shoot(items,tiles=[],angle=90){
+  const before=arena(items,tiles), copy=structuredClone(before)
+  const shot=simulateShot(before,angle*RAD)
+  assert.deepEqual(before,copy)
+  assert.deepEqual(shot,simulateShot(copy,angle*RAD))
+  assert.ok(shot.events.every((e,n,a)=>!n || a[n-1].distance<=e.distance))
+  near(shot.distance,Math.max(...shot.segments.map(s=>s.distance+s.length)))
+  assert.ok(!has(shot,'STEP_LIMIT'))
+  return shot
+}
+const events=(shot,type)=>shot.events.filter(e=>e.type===type)
+const mob=(x,y,extra={})=>item('mob_1',x,y,extra)
+const device=(type,extra={})=>item(type,3,6,extra)
+const vector=s=>[(s.x2-s.x)/s.length,(s.y2-s.y)/s.length]
+
+test('140 degree shield uses the contact normal, including numeric directions',()=>{
+  for(const shieldDir of ['S',-Math.PI/2,-20*RAD]){
+    const s=shoot([mob(3,5,{shieldDir})])
+    assert.equal(s.nextState.items.length,1)
+    assert.ok(has(s,'SHIELD_BLOCK'))
+    assert.equal(s.segments[1].mult,2)
+    near(vector(s.segments[1])[1],1)
+  }
+  for(const shieldDir of ['N','W','E',-19*RAD])
+    assert.equal(shoot([mob(3,5,{shieldDir})]).nextState.status,'win')
+})
+
+test('volatile emits four cardinal shards on contact or blast, optional diagonal pattern',()=>{
+  for(const cause of [[],[device('bomb')]]){
+    const s=shoot([...cause,mob(3,5,{trait:'volatile'}),mob(0,5),item('mob_3',6,5)])
+    assert.equal(s.segments.filter(z=>z.shard && z.distance===events(s,'SPORE_BURST')[0].distance).length,4)
+    assert.equal(s.nextState.status,'win')
+  }
+  const s=shoot([mob(3,5,{trait:'volatile',pattern:'diagonal'}),mob(5,3),mob(1,7)])
+  assert.equal(s.nextState.status,'win')
+  for(const z of s.segments.filter(z=>z.shard))near(Math.abs(vector(z)[0]),Math.SQRT1_2)
+})
+
+test('mine chains across fragile block, shards bounce twice and cannot place mirrors',()=>{
+  const s=shoot([device('spore_mine'),item('spore_mine',5,6),mob(5,1)],
+    [item('fragile_block',4,6),item('wall',0,6),item('wall',6,6)])
+  assert.equal(events(s,'SPORE_BURST').length,2)
+  assert.equal(s.nextState.status,'win')
+  assert.ok(has(s,'BLOCK_CRACK'))
+  assert.ok(!has(s,'PRISM_PLACED'))
+  const bounces=events(s,'BOUNCE').map(e=>e.ballId)
+  assert.ok(bounces.length>0)
+  assert.ok(bounces.every(id=>bounces.filter(other=>other===id).length===2))
+  const bomb=shoot([device('bomb'),item('spore_mine',4,6),mob(4,1)])
+  assert.equal(bomb.nextState.status,'win')
+})
+
+test('echo mob and crystal split symmetrically at contact, both branches fly together',()=>{
+  for(const [target,angle] of [[mob(3,6,{trait:'splitter'}),24],[device('crystal_prism'),28]]){
+    const s=shoot([target,mob(2,5),mob(4,5)])
+    const [split]=events(s,'BALL_SPLIT')
+    assert.equal(split.degrees,angle)
+    const children=s.segments.filter(z=>z.distance===split.distance)
+    assert.equal(children.length,2)
+    near(vector(children[0])[0],-Math.sin(angle*RAD))
+    near(vector(children[1])[0],Math.sin(angle*RAD))
+    assert.ok(children.every(z=>z.mult===1))
+  }
+})
+
+test('nested splits cap concurrent balls at four and preserve prism cooldown on return',()=>{
+  const splitter=(x,y)=>mob(x,y,{trait:'splitter'})
+  const s=shoot([device('crystal_prism'),splitter(2,5),splitter(4,5),splitter(2,3),splitter(4,3)])
+  assert.equal(events(s,'BALL_SPLIT').length,3)
+  assert.equal(new Set(s.segments.map(z=>z.ballId)).size,4)
+  assert.equal(s.nextState.status,'win')
+  const loop=shoot([device('crystal_prism'),item('anemone_bumper',2,5),item('anemone_bumper',4,5)])
+  assert.equal(events(loop,'BALL_SPLIT').length,1)
+  assert.equal(events(loop,'BOUNCE').length,2)
+})
+
+test('linked twins revive only at end of shot, including on last ball',()=>{
+  const twin=(x,y)=>mob(x,y,{linkId:'A'})
+  const s=shoot([twin(3,5),twin(1,5)])
+  assert.deepEqual(s.nextState.items,[twin(3,5),twin(1,5)])
+  near(events(s,'LINK_REVIVE')[0].distance,s.distance)
+  assert.equal(shoot([twin(3,5),twin(3,2)]).nextState.status,'win')
+  assert.equal(simulateShot({...s.nextState,balls:1},90*RAD).nextState.status,'lose')
+})
+
+test('one-way gate gives +1 along the arrow, reverse and phase use a plane',()=>{
+  const pass=shoot([device('oneway_gate',{orientation:'N'}),item('mob_2',3,4)])
+  assert.equal(pass.nextState.status,'win')
+  assert.equal(events(pass,'GATE_PASS')[0].mult,2)
+  const back=shoot([device('oneway_gate',{orientation:'S'})])
+  near(back.segments[0].y2,6.5)
+  near(back.segments[1].y2,10)
+  assert.ok(!has(back,'GATE_PASS'))
+})
+
+test('anemone reflects radially at grazing incidence',()=>{
+  const s=shoot([device('anemone_bumper')],[],86)
+  const [a,b]=s.segments
+  const nx=(a.x2-3.5)/.36, ny=(a.y2-6.5)/.36
+  const [dx,dy]=vector(a)
+  near(vector(b)[0],dx-2*(nx*dx+ny*dy)*nx)
+  assert.equal(b.mult,2)
+  assert.ok(has(s,'BUMPER_HIT'))
+})
+
+test('pad charges once per pass and consumes exactly one pierce',()=>{
+  const pad=device('spore_pad'), shield=y=>mob(3,y,{shieldDir:'S'})
+  const s=shoot([pad,shield(4),shield(2)])
+  assert.equal(events(s,'PAD_BOOST')[0].mult,3)
+  assert.deepEqual(events(s,'MOB_HIT').map(e=>e.id),['34'])
+  assert.equal(events(s,'PAD_BOOST').length,2)
+  const f=shoot([pad,shield(2)],[item('fragile_block',3,4)])
+  assert.ok(has(f,'BLOCK_CRACK') && has(f,'SHIELD_BLOCK'))
+  assert.equal(events(f,'MOB_HIT').length,0)
+})
+
+test('phase parity persists between shots and changes solver state',()=>{
+  for(const phase of [0,1]){
+    const a=arena([device('phase_barrier',{phase}),mob(0,0)])
+    const b=simulateShot(a,90*RAD),c=simulateShot(b.nextState,90*RAD)
+    assert.equal(has(b,'BOUNCE'),phase===0)
+    assert.equal(has(c,'BOUNCE'),phase===1)
+    assert.notEqual(stateKey(a),stateKey(b.nextState))
+  }
+})
+
+test('relay rotates 45 degrees per real arrival, persists and wraps',()=>{
+  const relay=device('rotary_relay',{angle:0})
+  const s=shoot([relay,mob(0,0)])
+  assert.equal(s.nextState.items[0].angle,45)
+  const t=simulateShot(s.nextState,90*RAD)
+  near(vector(t.segments[1])[0],1)
+  assert.equal(t.nextState.items[0].angle,90)
+  const again=shoot([relay,mob(0,0)],[item('wall',3,9,{ice_mirror:'T'})])
+  assert.equal(events(again,'RELAY_TURN').length,2)
+  assert.equal(shoot([{...relay,angle:135}]).nextState.items[0].angle,0)
+})
+
+test('gear toggles all barriers before return and rotates every relay',()=>{
+  const s=shoot([device('clock_gear'),item('phase_barrier',3,7,{phase:1}),
+    item('phase_barrier',0,4,{phase:0}),item('rotary_relay',1,5,{angle:135}),
+    item('rotary_relay',5,5,{angle:45})])
+  const turns=events(s,'RELAY_TURN')
+  assert.deepEqual(turns.slice(0,2).map(e=>e.angle),[0,90])
+  assert.deepEqual(events(s,'BOUNCE').slice(0,2).map(e=>e.id),['36','37'])
+  assert.equal(events(s,'BOUNCE')[0].mult,2)
+  assert.equal(events(s,'PHASE_SHIFT').length,events(s,'GEAR_HIT').length+1)
+})
+
+test('simultaneous branches cannot skip their second plane, earlier gear reroutes later branch',()=>{
+  const gates=[1,5].map(x=>item('oneway_gate',x,3,{orientation:'N'}))
+  const s=shoot([device('crystal_prism'),...gates])
+  assert.equal(events(s,'GATE_PASS').length,2)
+  near(...events(s,'GATE_PASS').map(e=>e.distance))
+  const barrier=item('phase_barrier',5,3,{phase:1})
+  const t=shoot([device('crystal_prism'),item('clock_gear',2,5),barrier])
+  assert.deepEqual(events(t,'BOUNCE').slice(0,2).map(e=>e.id),['25','53'])
+  assert.equal(t.nextState.tick,0)
+})
+
+test('split cooldown survives a direct return on both branches',()=>{
+  const dx=Math.sin(28*RAD),dy=Math.cos(28*RAD)
+  const bumpers=[-1,1].map(side=>item('anemone_bumper',3+side*dx*2,6+.36-dy*2))
+  const s=shoot([device('crystal_prism'),...bumpers])
+  assert.equal(events(s,'BALL_SPLIT').length,1)
+  const returning=s.segments.filter(z=>z.y2>z.y)
+  assert.equal(returning.length,2)
+  for(const z of returning)near(z.x+(6.86-z.y)*(z.x2-z.x)/(z.y2-z.y),3.5)
 })

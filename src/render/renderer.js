@@ -1,10 +1,11 @@
-import { Effects } from './effects.js?v=12'
-import { projectile } from './assets.js?v=12'
-import { biomes } from '../themes/biomes.mjs?v=12'
-import { surface,prism,entity,cannon,badge,muzzle } from './art.js?v=12'
-import { oval,poly,glow,spark } from './draw.js?v=12'
-import { scenery } from './scenery.js?v=12'
-import { WIDTH,HEIGHT,cannonX,cannonY } from '../core/constants.mjs?v=12'
+import { isMob } from '../core/sim.mjs?v=13'
+import { Effects } from './effects.js?v=13'
+import { projectile } from './assets.js?v=13'
+import { biomes } from '../themes/biomes.mjs?v=13'
+import { surface,prism,entity,cannon,badge,muzzle } from './art.js?v=13'
+import { oval,poly,glow,spark } from './draw.js?v=13'
+import { scenery } from './scenery.js?v=13'
+import { WIDTH,HEIGHT,cannonX,cannonY } from '../core/constants.mjs?v=13'
 
 const hue=(p,m)=>m===1?p.beam:m===2?'#29f1f0':m===3?'#fb75ff':'#fff352'
 
@@ -12,14 +13,16 @@ function beam(c,p,shot,mode,distance,time,unit,txt,start,orb) {
   c.save()
   const guide=mode==='hint', flying=mode==='flight'
   if(guide)c.globalAlpha=.68+.25*Math.sin(time*5)
+  const ends=new Map()
+  if(!flying)for(const s of shot.segments)ends.set(s.ballId,s)
   for(const s of shot.segments) {
     if(distance<s.distance)break
     const f=Math.min(1,(distance-s.distance)/s.length)
     const x=s.x+(s.x2-s.x)*f,y=s.y+(s.y2-s.y)*f
-    const trim=s.distance===0 ? start/s.length : 0
+    const trim=s.distance===0 && s.ballId===0 ? start/s.length : 0
     if(f<trim)continue
-    const line=[s.x+(s.x2-s.x)*trim,s.y+(s.y2-s.y)*trim,x,y],color=hue(p,s.mult)
-    const w=.063+.018*Math.min(4,s.mult-1)
+    const line=[s.x+(s.x2-s.x)*trim,s.y+(s.y2-s.y)*trim,x,y],color=s.shard?'#b6ff62':hue(p,s.mult)
+    const w=s.shard?.035:.063+.018*Math.min(4,s.mult-1)
     if(!flying){
       poly(c,line,null,color+'39',w*1.6)
       c.setLineDash([.026,.219]); c.lineDashOffset=-time*.38
@@ -29,10 +32,10 @@ function beam(c,p,shot,mode,distance,time,unit,txt,start,orb) {
     poly(c,line,null,color,w*1.5)
     poly(c,line,null,'#fffdeb',w*.63)
     c.setLineDash([])
-    if(f<1 || s===shot.segments.at(-1)) {
+    if(f<1 || ends.get(s.ballId)===s) {
       glow(c,x,y,.51,color+'c4')
       // Physics traces the beam centre. Mark it even under the cosmetic orb.
-      if(flying && orb)c.drawImage(orb,x-.125,y-.125,.25,.25)
+      if(flying && orb && !s.shard)c.drawImage(orb,x-.125,y-.125,.25,.25)
       if(!flying)oval(c,x,y,.128,.128,'#1c1b29bf')
       oval(c,x,y,flying?.035:.09,flying?.035:.09,'white',color,.015)
     }
@@ -40,13 +43,16 @@ function beam(c,p,shot,mode,distance,time,unit,txt,start,orb) {
   c.restore()
   for (const e of shot.events){
     if(e.distance>distance)break
-    if(e.type==='BOUNCE' || e.type==='ORB_BOOST') {
+    if(e.type==='BALL_SPLIT' || e.type==='SPORE_BURST')spark(c,e.x,e.y,.17,'#fff9cd')
+    if(['BOUNCE','ORB_BOOST','PAD_BOOST','GATE_PASS'].includes(e.type)) {
       oval(c,e.x,e.y,.112,.112,'#192030cb',hue(p,e.mult),.028)
       spark(c,e.x,e.y,.16,'#fff')
       badge(c,e.x+(e.nx||0)*.46,e.y+(e.ny||0)*.38-.24,txt.mult(e.mult),hue(p,e.mult),unit)
     }
   }
-  if(!flying && shot.previewGhostPrism)prism(c,shot.previewGhostPrism,true,false,time)
+  if(!flying)for(const e of shot.events){
+    if(e.type==='PRISM_PLACED' && shot.nextState.prisms.some(p=>p.id===e.id))prism(c,e,true,false,time)
+  }
 }
 
 function tutorial(c,angle,time) {
@@ -117,11 +123,20 @@ export class Renderer {
     c.transform(u,0,0,u,(canvas.width-WIDTH*u)/2,(canvas.height-HEIGHT*u)/2)
     c.lineJoin='round'; c.lineCap='round'
     const preview=aim || hint || guide
+    const twins=new Map()
     for(const i of state.items){
-      const event=preview?.events.find(e=>e.id===i.id && ['MOB_HIT','SHIELD_BLOCK'].includes(e.type))
-      entity(c,i,id,assets,time,event?.type,unit,txt)
+      if(i.linkId==null)continue
+      const partner=twins.get(i.linkId)
+      if(!partner){twins.set(i.linkId,i); continue}
+      const path=[partner.x+.5,partner.y+.5,i.x+.5,i.y+.5]
+      poly(c,path,null,'#572a4677',.057)
+      poly(c,path,null,'#ffec93',.026+.009*Math.sin(time*5))
+      const f=(time*.6)%1
+      spark(c,path[0]+(path[2]-path[0])*f,path[1]+(path[3]-path[1])*f,.086,'#fff')
     }
-    for(const item of state.prisms)prism(c,item,false,item.id===preview?.previewEvictPrismId,time)
+    for(const i of state.items)if(!isMob(i))
+      entity(c,i,id,assets,time,null,unit,txt,state.tick,this.effects.motion(i.id))
+    for(const item of state.prisms)prism(c,item,false,preview?.events.some(e=>e.type==='PRISM_EVICTED' && e.id===item.id),time)
     const kick=flight?Math.max(0,.16-flight.distance*.085):0
     const start=(assets.get('cannons/barrel_'+id)?muzzle(id):.915)-kick
     if(model.mouseHeld){
@@ -130,11 +145,17 @@ export class Renderer {
       oval(c,cannonX,cannonY,.65,.65,null,color,.045)
     }
     cannon(c,id,p,assets,angle,kick,superBall)
-    if(flight)beam(c,p,flight.shot,'flight',flight.distance,time,unit,txt,start,assets.get('ui/'+projectile(id)))
-    else {
+    if(!flight){
       if(hint && hint.events[0].angleRad!==aim?.events[0].angleRad)beam(c,p,hint,'hint',Infinity,time,unit,txt,start)
       if(aim || guide)beam(c,p,aim || guide,'preview',Infinity,time,unit,txt,start)
     }
+    // Keep dotted guides behind the target and its medallion. Live balls fly above it.
+    for(const i of state.items)if(isMob(i)){
+      const match=type=>preview?.events.some(e=>e.id===i.id && e.type===type)
+      const reaction=match('MOB_HIT') && !match('LINK_REVIVE')?'MOB_HIT':match('SHIELD_BLOCK')?'SHIELD_BLOCK':null
+      entity(c,i,id,assets,time,reaction,unit,txt)
+    }
+    if(flight)beam(c,p,flight.shot,'flight',flight.distance,time,unit,txt,start,assets.get('ui/'+projectile(id)))
     if(guide && state.id===1 && !superBall)tutorial(c,angle,time)
     this.effects.draw(c)
     c.restore()

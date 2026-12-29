@@ -1,4 +1,4 @@
-import { oval,poly,grad,glow,seedRandom,spark } from './draw.js?v=12'
+import { oval,poly,grad,glow,seedRandom,spark } from './draw.js?v=13'
 
 function leaf(c,x,y,angle,s,color,light) {
   c.save(); c.translate(x,y); c.rotate(angle); c.scale(s,s)

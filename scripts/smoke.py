@@ -66,13 +66,16 @@ def smoke(browser, url, w, h, out):
     page.add_init_script("localStorage.setItem('ricochet-architect', JSON.stringify({unlockedLevel:32}))")
     page.add_init_script("""
       window.decoded = new Set()
+      window.loadedImages = new Map()
       window.decoding = 0
       const decode = Image.prototype.decode
       Image.prototype.decode = async function(){
         window.decoding++
         try {
           await decode.call(this)
-          decoded.add(new URL(this.src).pathname.slice('/assets/'.length))
+          const file=new URL(this.src).pathname.slice('/assets/'.length)
+          decoded.add(file)
+          loadedImages.set(file.slice(0,-5),this)
         } finally {
           window.decoding--
         }
@@ -319,6 +322,16 @@ def smoke(browser, url, w, h, out):
         wait('level', n)
         art(n)
         layout()
+    # Load the future chapters through the real loader, without map entries or new levels.
+    page.evaluate("""async () => {
+        const {AssetManager,newBiomes}=await import('./src/render/assets.js?v=13')
+        const {devices}=await import('./src/core/sim.mjs?v=13')
+        const assets=new AssetManager()
+        assets.images=new Map(loadedImages)
+        for(const chapterId of newBiomes){
+          await assets.load({chapterId,tiles:[],items:devices.map(type=>({type}))})
+        }
+    }""")
     expected = {k for k in FILES if not k.startswith('bg/') or k.endswith('_mobile.webp') == (h>w)}
     assert set(webps()) == expected and len(webps()) == len(expected), (expected-set(webps()), webps())
     decoded = set(page.evaluate('[...decoded]'))
@@ -397,10 +410,10 @@ def main():
         with sync_playwright() as pw:
             browser = pw.chromium.launch()
             decoded = set()
-            for w,h in [(360,640), (390,844), (740,360), (1280,720), (1920,1080)]:
+            for w,h in [(360,580), (360,640), (390,844), (740,360), (1280,720), (1920,1080)]:
                 decoded.update(smoke(browser, f'http://127.0.0.1:{server.server_port}/', w,h,out))
-            assert decoded == FILES and len(decoded) == 68
-            print('PASS 68/68 WebP, portrait and landscape backgrounds')
+            assert decoded == FILES and len(decoded) == 112
+            print('PASS 112/112 WebP, portrait and landscape backgrounds')
             offline(browser, f'http://127.0.0.1:{server.server_port}/')
             browser.close()
     finally:

@@ -1,5 +1,5 @@
-import { CHAPTERS } from '../core/constants.mjs?v=12'
-import { endlessUnlocked } from '../core/endless.mjs?v=12'
+import { CHAPTERS } from '../core/constants.mjs?v=13'
+import { endlessUnlocked } from '../core/endless.mjs?v=13'
 
 const emblems={
   forest:'<path fill="#48aa5a" d="M14 30v-6H3l6-9H6L16 2l10 13h-4l7 9H18v6Z"/>',
