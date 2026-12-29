@@ -120,7 +120,7 @@ def atlas(browser, url, out, errors):
             n=old['unlockedLevel']
             click(f'button[data-chapter="{(n-1)//8+1}"]')
             click(f'button[data-level="{n}"]')
-            assert page.locator('#arena').get_attribute('data-level')==str(n)
+            page.wait_for_selector(f'#arena[data-level="{n}"]')
             assert page.evaluate('log.start===3 && log.stop===2')
             click('#pause')
             click('#map')
@@ -149,7 +149,7 @@ def meta(browser,url,errors):
     def reload():
         page.wait_for_load_state('networkidle')
         page.reload()
-        page.wait_for_function('!!window.events?.game_api_pause')
+        page.wait_for_function('!!window.events?.game_api_pause && document.querySelector("#loading").hidden')
 
     menu()
     tap('[data-style="comet"] button')
@@ -176,7 +176,7 @@ def meta(browser,url,errors):
     layout(page)
     assert page.evaluate('log.start===log.stop+1')
     angles=page.evaluate("""async date=>{
-      const {generateDaily}=await import('./src/core/daily.mjs?v=17')
+      const {generateDaily}=await import('./src/core/daily.mjs?v=18')
       return generateDaily(date).solution
     }""",date)
     for i,angle in enumerate(angles):
@@ -253,7 +253,7 @@ def endless(browser,url,errors):
     for wave in (1,2):
         page.wait_for_selector(f'#arena[data-wave="{wave}"]')
         route=page.evaluate("""async run=>{
-          const {generateWave}=await import('./src/core/endless.mjs?v=17')
+          const {generateWave}=await import('./src/core/endless.mjs?v=18')
           return generateWave(run.seed,run.wave).solution
         }""",page.evaluate(SAVE+'.endlessRun'))
         for i,a in enumerate(route):
@@ -264,6 +264,7 @@ def endless(browser,url,errors):
                 shot=page.evaluate(SAVE+'.endlessRun')
                 balls=page.locator('#arena').get_attribute('data-balls')
                 page.reload()
+                page.wait_for_selector('#arena[data-wave="1"]')
                 assert page.evaluate(SAVE+'.endlessRun')==shot
                 assert page.locator('#arena').get_attribute('data-balls')==balls
         page.wait_for_selector('#next')
@@ -321,6 +322,7 @@ def endless(browser,url,errors):
     assert page.evaluate(SAVE+'.playingEndless') is False
     page.reload()
     page.wait_for_selector('#arena[data-level="1"]')
+    page.wait_for_function('log.start===1')
     page.evaluate('events.game_api_pause()')
     for key in ['Escape', 'Space', 'r', 'h', 'z']:
         page.keyboard.press(key)

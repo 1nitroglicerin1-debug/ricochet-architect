@@ -1,11 +1,11 @@
-import { projectile } from '../render/assets.js?v=17'
-import { languages } from './i18n.js?v=17'
-import { oval,rect,poly,grad,spark } from '../render/draw.js?v=17'
-import { currentStreak } from '../core/daily.mjs?v=17'
-import { previewTrail } from '../render/trails.js?v=17'
-import { biomes } from '../themes/biomes.mjs?v=17'
-import { drawMap, drawStyles } from './map.js?v=17'
-import { LEVEL_COUNT } from '../core/constants.mjs?v=17'
+import { projectile } from '../render/assets.js?v=18'
+import { languages } from './i18n.js?v=18'
+import { oval,rect,poly,grad,spark } from '../render/draw.js?v=18'
+import { currentStreak } from '../core/daily.mjs?v=18'
+import { previewTrail } from '../render/trails.js?v=18'
+import { biomes } from '../themes/biomes.mjs?v=18'
+import { drawMap, drawStyles } from './map.js?v=18'
+import { LEVEL_COUNT } from '../core/constants.mjs?v=18'
 
 const $=s=>document.querySelector(s)
 function el(tag,parent,text){

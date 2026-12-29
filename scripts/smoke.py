@@ -22,7 +22,7 @@ window.counts={ready:0,start:0,stop:0,ad:0}
 window.YaGames={init:async()=>({
   environment:{i18n:{lang:'en'}},
   features:{
-    LoadingAPI:{ready(){counts.ready++}},
+    LoadingAPI:{ready(){counts.ready++;window.atReady=window.checkStartup?.()}},
     GameplayAPI:{start(){counts.start++},stop(){counts.stop++}}
   },
   adv:{showRewardedVideo({callbacks:c}){
@@ -100,6 +100,23 @@ def smoke(browser, url, w, h, out):
     page.add_init_script("localStorage.setItem('ricochet-architect', JSON.stringify({unlockedLevel:64}))")
     page.add_init_script("""
       window.decoded = new Set()
+      const images=new Map(), backgrounds=[]
+      let firstFrame=null, grain=0
+      const context=CanvasRenderingContext2D.prototype, pixels=context.createImageData
+      context.createImageData=function(...args){
+        if(args[0]===476 && args[1]===680)grain++
+        return pixels.apply(this,args)
+      }
+      const clear=context.clearRect
+      context.clearRect=function(...args){
+        if(this.canvas.id==='arena' && !firstFrame)
+          firstFrame={bg:window.background,decoded:decoded.size}
+        return clear.apply(this,args)
+      }
+      window.checkStartup=()=>({
+        hidden:document.querySelector('#loading').hidden, firstFrame, backgrounds:[...backgrounds],
+        grain, loaded:[...images].filter(([k,img])=>img.complete && img.naturalWidth>0).map(([k])=>k)
+      })
       window.decoding = 0
       const decode = Image.prototype.decode
       Image.prototype.decode = async function(){
@@ -107,6 +124,7 @@ def smoke(browser, url, w, h, out):
         try {
           await decode.call(this)
           const file=new URL(this.src).pathname.slice('/assets/'.length)
+          images.set(file,this)
           decoded.add(file)
         } finally {
           window.decoding--
@@ -119,7 +137,10 @@ def smoke(browser, url, w, h, out):
           const {a,b}=this.getTransform()
           window.barrelAngle=90-Math.atan2(b,a)*180/Math.PI
         }
-        if(this.canvas.id==='scene' && img.src)window.background = new URL(img.src).pathname
+        if(this.canvas.id==='scene' && img.src){
+          window.background=new URL(img.src).pathname
+          backgrounds.push(window.background)
+        }
       }
     """)
     page.goto(url, wait_until='domcontentloaded')
@@ -130,14 +151,26 @@ def smoke(browser, url, w, h, out):
     first = float(board.get_attribute('data-painted'))
     assert board.evaluate("""c=>c.width<=2*c.clientWidth+1 &&
       c.getContext('2d').getImageData(c.width/2,c.height/2,1,1).data[3]===255""")
-    page.wait_for_function("document.documentElement.lang==='en'")
+    page.wait_for_function("document.documentElement.lang==='en' && counts.ready===1")
     sdk = page.evaluate('window.sdkTime')
     assert first < sdk
     assert page.evaluate('counts.ready===1 && counts.start===1 && !counts.stop')
+    startup=page.evaluate('atReady')
+    bg='/assets/bg/bg_forest'+('_mobile' if h>w else '')+'.webp'
+    assert startup['hidden'] and startup['firstFrame']==dict(bg=bg,decoded=17), startup
+    assert startup['backgrounds']==[bg] and not startup['grain'], startup
+    assert not any('manifest.json' in r for r in requests)
     check_hud(page)
     # Observe the actual outgoing segment independently of the drawn barrel.
     page.evaluate("""async ()=>{
-      const {Playback}=await import('./src/render/playback.js?v=17')
+      const {Playback}=await import('./src/render/playback.js?v=18')
+      const {Renderer}=await import('./src/render/renderer.js?v=18')
+      const render=Renderer.prototype.draw
+      Renderer.prototype.draw=function(model,...args){
+        render.call(this,model,...args)
+        window.rendered=model
+        window.effects=this.effects
+      }
       const advance=Playback.prototype.advance
       window.shots=[]
       Playback.prototype.advance=function(...args){
@@ -188,6 +221,8 @@ def smoke(browser, url, w, h, out):
     art(1)
     initial = webps()
     assert len(initial) == 20 and all(k.startswith('ui/') or 'forest' in k for k in initial), initial
+    later={'mobs/forest_2.webp','mobs/forest_3.webp','tiles/forest_wedge.webp'}
+    assert set(initial)-later <= set(startup['loaded']) and page.evaluate('checkStartup().backgrounds')==[bg]
     size = sum((ROOT / 'assets' / k).stat().st_size for k in initial)
     layout()
     box = board.bounding_box()
@@ -341,6 +376,20 @@ def smoke(browser, url, w, h, out):
     gesture()
     wait('balls', 3)
     wait('prisms', 1)
+    # Wait for the impact sparks to disappear before sampling the crystal body.
+    page.wait_for_function('!rendered.flight && !effects.active')
+    crystal=board.evaluate("""c=>{
+      const p=rendered.state.prisms.find(p=>p.id==='56:L')
+      if(!p || rendered.state.id!==1 || rendered.aim || rendered.hint)return 0
+      const u=Math.min(c.width/7.64,c.height/10.64)
+      const x=c.width/2+(p.x-3.5)*u, y=c.height/2+(p.y-5)*u
+      const data=c.getContext('2d').getImageData(x-.24*u,y-.26*u,.27*u,.52*u).data
+      let cyan=0
+      for(let i=0;i<data.length;i+=4)
+        if(data[i]<70 && data[i+1]>210 && data[i+2]>195 && data[i+3]===255)cyan++
+      return cyan/(u*u)
+    }""")
+    assert crystal>.01, ('missing crystal 56:L',crystal)
     click('hint')
     wait('hint', 'true')
     click('undo')
@@ -349,7 +398,7 @@ def smoke(browser, url, w, h, out):
     click('hint')
     wait('hint', 'true')
     wait('aim','false')
-    hint = page.evaluate("""async ()=> (await import('./src/core/levels.mjs?v=17')).levels[0].hintAngle""")
+    hint = page.evaluate("""async ()=> (await import('./src/core/levels.mjs?v=18')).levels[0].hintAngle""")
     check_angle(hint,1e-8)
     gesture(degrees=hint+2.5,snapped=hint)
     wait('hint', 'false')
@@ -437,7 +486,8 @@ def smoke(browser, url, w, h, out):
             assert resource.query == f'v={version}', request
     assert not errors, errors
     print(f'PASS {w}x{h} frame={first:.1f}ms SDK={sdk:.1f}ms initial={len(initial)}/{size}B '
-          f'decoded={len(decoded)} errors=0 overflow=0 failed=0 404=0', flush=True)
+          f'decoded={len(decoded)} sprites@ready=OK prism56:L={crystal:.3f} '
+          f'errors=0 overflow=0 failed=0 HTTP>=400=0 external=0', flush=True)
     ctx.close()
     return decoded
 
@@ -483,6 +533,7 @@ def legacy_campaign(browser, url):
     page.add_init_script("""localStorage.setItem('ricochet-architect',JSON.stringify({
       stars:Array(32).fill(3),unlockedLevel:32,language:'ru',stock:1,userMute:true}))""")
     page.goto(url)
+    page.wait_for_function('counts.ready===1 && document.querySelector("#loading").hidden')
     check_hud(page)
     page.tap('#pause')
     page.tap('#map')

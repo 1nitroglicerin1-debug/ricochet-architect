@@ -1,5 +1,5 @@
-import { cannonX, cannonY } from '../core/constants.mjs?v=17'
-import { glow, oval, poly, seedRandom, spark } from './draw.js?v=17'
+import { cannonX, cannonY } from '../core/constants.mjs?v=18'
+import { glow, oval, poly, seedRandom, spark } from './draw.js?v=18'
 
 const ink='#2B170E', duration=.76, shake=.14
 const colors={

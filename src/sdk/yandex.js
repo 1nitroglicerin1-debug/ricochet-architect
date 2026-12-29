@@ -1,7 +1,7 @@
-import { LEVEL_COUNT } from '../core/constants.mjs?v=17'
+import { LEVEL_COUNT } from '../core/constants.mjs?v=18'
 
-import { validDate } from '../core/daily.mjs?v=17'
-import { styleUnlocked } from '../core/styles.mjs?v=17'
+import { validDate } from '../core/daily.mjs?v=18'
+import { styleUnlocked } from '../core/styles.mjs?v=18'
 
 const count=n=>Number.isSafeInteger(n) && n>0?n:0
 const validShots=shots=>Array.isArray(shots) && shots.length<=8 && shots.every(s=>
@@ -63,12 +63,12 @@ export class Platform {
     if(this.connected)return this.connected
     this.onPlatformPause=onPlatformPause
     const connect=async()=>{
-      if(!globalThis.YaGames)await new Promise(resolve=>{
-        const script=document.querySelector('script[src="/sdk.js"]')
+      const script=document.querySelector('script[src="/sdk.js"]')
+      if(!script.connection)await new Promise(resolve=>{
         script.addEventListener('load',resolve,{once:true})
         script.addEventListener('error',resolve,{once:true})
       })
-      return globalThis.YaGames?.init()
+      return script.connection
     }
     this.connected=new Promise(resolve=>{
       const fallback=()=>{
@@ -88,12 +88,16 @@ export class Platform {
         this.sdk=sdk
         this.bindPlatformEvents(sdk)
         this.applyBanner()
-        sdk.features?.LoadingAPI?.ready()
-        this.gameplay(this.requested)
+        if(this.painted)this.ready()
         resolve()
       },()=>{clearTimeout(timer);fallback()})
     })
     return this.connected
+  }
+  ready(){
+    this.painted=true
+    try {this.sdk?.features?.LoadingAPI?.ready()} catch { /* Optional platform feature. */ }
+    this.gameplay(this.requested)
   }
   bindPlatformEvents(sdk) {
     try {
@@ -103,7 +107,7 @@ export class Platform {
   }
   gameplay(active) {
     this.requested=active
-    if(!this.sdk || active===this.playing)return
+    if(!this.sdk || !this.painted || active===this.playing)return
     this.playing=active
     this.sdk.features?.GameplayAPI?.[active?'start':'stop']()
   }

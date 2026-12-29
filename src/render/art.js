@@ -1,7 +1,7 @@
-import { oval,rect,poly,grad,glow,seedRandom,spark } from './draw.js?v=17'
-import { nineSlice } from './assets.js?v=17'
-import { exposedFaces,polygon,direction,activeBarrier,devices } from '../core/sim.mjs?v=17'
-import { WIDTH,HEIGHT,cannonX,cannonY,RADIUS,RAD,medalOffset } from '../core/constants.mjs?v=17'
+import { oval,rect,poly,grad,glow,seedRandom,spark } from './draw.js?v=18'
+import { nineSlice } from './assets.js?v=18'
+import { exposedFaces,polygon,direction,activeBarrier,devices } from '../core/sim.mjs?v=18'
+import { WIDTH,HEIGHT,cannonX,cannonY,RADIUS,RAD,medalOffset } from '../core/constants.mjs?v=18'
 
 const ink='#0b2431', gold=['#fff5b0','#ffbe32','#ac5719']
 function jewel(c,x,y,size,color) {
@@ -465,7 +465,16 @@ function paving(c,id) {
   c.restore()
 }
 
-function walls(c,{tiles,chapterId:id},faces,p,mirror) {
+function tileImage(assets,id,t){
+  if(t.type==='fragile_block')return assets.get('objects/fragile_block')
+  if(t.type==='obsidian')return assets.get('tiles/obsidian_wall')
+  if(id==='lava' && t.type==='wall' && (t.x+t.y)%2)return assets.get('tiles/lava_wall_alt')
+  return assets.get('tiles/'+id+'_'+t.type)
+}
+
+function walls(c,{tiles,chapterId:id},faces,p,assets) {
+  if(!tiles.length)return
+  const mirror=assets.get('objects/ice_mirror')
   const u=c.getTransform().a,shape=new Path2D(),{stone}=p
   for(const t of tiles){
     const [[x,y],...points]=polygon(t)
@@ -485,14 +494,27 @@ function walls(c,{tiles,chapterId:id},faces,p,mirror) {
 
   c.save()
   c.clip(shape)
-  if(['forest','desert'].includes(id))masonry(c,stone,id==='desert')
-  else if(id==='sunken')reef(c,stone)
-  else if(id==='mushroom')slate(c,stone)
-  else if(id==='clockwork')brass(c,stone)
-  else crystal(c,stone,id==='glacier' || id==='crystal',id==='crystal')
-  blackGlass(c,tiles)
-  for(const t of tiles)if(t.type==='fragile_block')fracture(c,t,stone.fragile)
-  stoneGrain(c)
+  const textures=tiles.map(t=>tileImage(assets,id,t))
+  if(textures.every(Boolean)){
+    tiles.forEach((t,i)=>{
+      c.save()
+      c.translate(t.x+.5,t.y+.5)
+      // The source wedge has its bottom right corner cut away.
+      if(t.type==='wedge')c.rotate(['BR','BL','TL','TR'].indexOf(t.orientation)*Math.PI/2)
+      c.drawImage(textures[i],-.5,-.5,1,1)
+      c.restore()
+    })
+  }else{
+    // Chapters 5–8 have bespoke materials and no wall texture files.
+    if(['forest','desert'].includes(id))masonry(c,stone,id==='desert')
+    else if(id==='sunken')reef(c,stone)
+    else if(id==='mushroom')slate(c,stone)
+    else if(id==='clockwork')brass(c,stone)
+    else crystal(c,stone,id==='glacier' || id==='crystal',id==='crystal')
+    blackGlass(c,tiles)
+    for(const t of tiles)if(t.type==='fragile_block')fracture(c,t,stone.fragile)
+    stoneGrain(c)
+  }
   c.lineCap='butt'
   relief(c,faces,id,stone)
   for(const f of faces)if(f.side==='D')bumper(c,f,p.metal,mirror)
@@ -543,7 +565,7 @@ export function surface(c,state,p,assets) {
   rect(c,-.055,-.055,WIDTH+.11,HEIGHT+.11,.075,null,p.metal[0]+'99',.02)
   const u=c.getTransform().a
   const faces=exposedFaces(state.tiles)
-  walls(c,state,faces,p,assets.get('objects/ice_mirror'))
+  walls(c,state,faces,p,assets)
   for (const f of faces.filter(f=>f.ice && f.side!=='D')){
     c.save(); c.translate(f.cx,f.cy); c.rotate(Math.atan2(f.nx,-f.ny))
     const img=assets.get('objects/ice_mirror')
@@ -561,18 +583,12 @@ export function surface(c,state,p,assets) {
   }
 }
 
-export function prism(c,item,ghost,evict,time,quiet=false) {
+export function prism(c,item,preview,evict,time) {
   c.save(); c.translate(item.x,item.y); c.rotate(Math.atan2(item.nx,-item.ny))
-  // The reflecting face remains in the FIFO even when its old marker
-  // is suppressed. Keep the contact strip and eviction warning legible.
-  if(quiet){
-    if(!evict)c.globalAlpha=.22
-    const w=item.length
-    rect(c,-w/2,-.032,w,.064,.03,evict?'#ff4669':'#bde6df',ink,.02)
-    c.restore()
-    return
+  if(preview){
+    c.globalAlpha=.65+.12*Math.sin(5*time)
+    c.setLineDash([.08,.06])
   }
-  if(ghost)c.globalAlpha=.73+.22*Math.sin(5*time)
   const color=evict?'#ff3a63':'#16f6e1'
   glow(c,0,0,.63,color+'73')
   const length=item.length
@@ -647,6 +663,18 @@ function charge(c,beam,time,aiming,superBall,age){
   }
 }
 
+const sockets=new WeakMap()
+function socketPaint(c,p){
+  const cached=sockets.get(c)
+  if(cached?.palette===p)return cached
+  const shade=c.createRadialGradient(0,0,0,0,0,.57)
+  shade.addColorStop(0,'#100d1859');shade.addColorStop(.7,'#100b184d');shade.addColorStop(1,'#100b181c')
+  const paint={palette:p,shade,rim:grad(c,-.66,1.42,p.metal),
+    inset:grad(c,-.6,1.3,[p.wall[2],p.wall[3]]),pin:grad(c,0,.11,p.metal)}
+  sockets.set(c,paint)
+  return paint
+}
+
 export function cannon(c,id,p,assets,angle,kick,superBall,time,aiming,age,ghost) {
   c.save(); c.translate(cannonX,cannonY)
   const [hi,mid,lo]=superBall?['#ffebff','#c979ff','#631abf']:p.gun
@@ -658,10 +686,11 @@ export function cannon(c,id,p,assets,angle,kick,superBall,time,aiming,age,ghost)
   c.shadowOffsetY=.06*c.getTransform().a
   oval(c,0,.12,.87,.71,p.wall[3],p.rim,.04)
   c.restore()
-  oval(c,0,.055,.87,.71,grad(c,-.66,1.42,p.metal),p.metal[2],.035)
-  oval(c,0,.05,.805,.646,grad(c,-.6,1.3,[p.wall[2],p.wall[3]]),p.metal[0],.022)
+  const paint=socketPaint(c,p)
+  oval(c,0,.055,.87,.71,paint.rim,p.metal[2],.035)
+  oval(c,0,.05,.805,.646,paint.inset,p.metal[0],.022)
   for(const x of [-.72,.72]){
-    oval(c,x,.06,.055,.055,grad(c,0,.11,p.metal),p.metal[2],.017)
+    oval(c,x,.06,.055,.055,paint.pin,p.metal[2],.017)
   }
   oval(c,0,0,.59,.59,ink,superBall?'#53ffd4':p.frame[0],.028)
   if(!base){
@@ -672,21 +701,11 @@ export function cannon(c,id,p,assets,angle,kick,superBall,time,aiming,age,ghost)
     for(const x of [-.54,.54])oval(c,x,.32,.053,.053,hi)
   } else {
     c.drawImage(base,-.57,-.57,1.14,1.14)
-    const shade=c.createRadialGradient(0,0,0,0,0,.57)
-    shade.addColorStop(0,'#100d1859');shade.addColorStop(.7,'#100b184d');shade.addColorStop(1,'#100b181c')
-    oval(c,0,0,.57,.57,shade)
+    oval(c,0,0,.57,.57,paint.shade)
     oval(c,0,0,.33,.33,'#171423',p.metal[2],.046)
     oval(c,0,0,.29,.29,'#090918',p.metal[0]+'72',.02)
   }
   protractor(c,p,aiming)
-  if(ghost!=null){
-    c.save();c.rotate(-ghost)
-    const mark=[.73,0,.96,0]
-    poly(c,mark,null,'#192139',.072)
-    poly(c,mark,null,'#c4faff',.038)
-    oval(c,.96,0,.038,.038,'#edffff')
-    c.restore()
-  }
   c.save(); c.rotate(Math.PI/2-angle); c.translate(0,kick)
   if(barrel){
     const pivot=axle[id], height=barrelHeight[id]
@@ -716,7 +735,15 @@ export function cannon(c,id,p,assets,angle,kick,superBall,time,aiming,age,ghost)
   const cursor=Math.min(.83,muzzle(id)-.15)
   c.translate(0,-cursor)
   poly(c,[-.097,.12,0,0,.097,.12,0,.094],superBall?'#59ffb8':'#ffe66a',ink,.026)
-  c.restore(); c.restore()
+  c.restore()
+  // At rest the barrel points along the remembered ray, over the protractor.
+  if(ghost!=null){
+    c.rotate(-ghost)
+    const mark=[.76,0,.96,0]
+    poly(c,mark,null,'#192139',.068)
+    poly(c,mark,null,'#c4faff',.036)
+  }
+  c.restore()
 }
 
 export function aimFeedback(c,model,txt,time,unit){

@@ -1,12 +1,12 @@
-import { isMob } from '../core/sim.mjs?v=17'
-import { paintTrail } from './trails.js?v=17'
-import { Effects } from './effects.js?v=17'
-import { projectile } from './assets.js?v=17'
-import { biomes } from '../themes/biomes.mjs?v=17'
-import { surface,prism,entity,cannon,aimFeedback,badge,muzzle } from './art.js?v=17'
-import { oval,poly,glow,spark } from './draw.js?v=17'
-import { scenery } from './scenery.js?v=17'
-import { WIDTH,HEIGHT,cannonX,cannonY } from '../core/constants.mjs?v=17'
+import { isMob } from '../core/sim.mjs?v=18'
+import { paintTrail } from './trails.js?v=18'
+import { Effects } from './effects.js?v=18'
+import { projectile } from './assets.js?v=18'
+import { biomes } from '../themes/biomes.mjs?v=18'
+import { surface,prism,entity,cannon,aimFeedback,badge,muzzle } from './art.js?v=18'
+import { oval,poly,glow,spark } from './draw.js?v=18'
+import { scenery } from './scenery.js?v=18'
+import { WIDTH,HEIGHT,cannonX,cannonY } from '../core/constants.mjs?v=18'
 
 const hue=(p,m)=>m===1?p.beam:m===2?'#29f1f0':m===3?'#fb75ff':'#fff352'
 
@@ -23,11 +23,16 @@ function ghostAim(c,angle,length,unit){
   c.restore()
 }
 
+const beamEnds=new WeakMap()
 function beam(c,p,shot,hint,time,unit,txt,start) {
   c.save()
   if(hint)c.globalAlpha=.68+.25*Math.sin(time*5)
-  const ends=new Map()
-  for(const s of shot.segments)ends.set(s.ballId,s)
+  let ends=beamEnds.get(shot)
+  if(!ends){
+    ends=[]
+    for(const s of shot.segments)ends[s.ballId]=s
+    beamEnds.set(shot,ends)
+  }
   for(const s of shot.segments) {
     const trim=s.distance===0 && s.ballId===0 ? start/s.length : 0
     if(trim>1)continue
@@ -41,7 +46,7 @@ function beam(c,p,shot,hint,time,unit,txt,start) {
     poly(c,line,null,color,w*1.5)
     poly(c,line,null,'#fffdeb',w*.63)
     c.setLineDash([])
-    if(ends.get(s.ballId)===s){
+    if(ends[s.ballId]===s){
       glow(c,x,y,.51,color+'c4')
       oval(c,x,y,.128,.128,'#1c1b29bf')
       oval(c,x,y,.09,.09,'white',color,.015)
@@ -107,6 +112,7 @@ function tutorial(c,angle,time) {
 
 export class Renderer {
   cache=document.createElement('canvas')
+  links=[]
   effects=new Effects()
   time=0
   constructor(canvas,scene,assets) {
@@ -118,9 +124,15 @@ export class Renderer {
   }
   resize() {
     const {clientWidth:w,clientHeight:h}=this.canvas
+    const sw=this.scene.clientWidth,sh=this.scene.clientHeight
+    if(sw!==this.sw || sh!==this.sh){
+      this.sw=sw;this.sh=sh;this.bg=null
+    }
     if(!w || !h)return
-    this.dpr=Math.min(devicePixelRatio,2)
-    this.canvas.width=w*this.dpr; this.canvas.height=h*this.dpr
+    const dpr=Math.min(devicePixelRatio,2)
+    if(w===this.w && h===this.h && dpr===this.dpr)return
+    this.w=w;this.h=h;this.dpr=dpr
+    this.canvas.width=w*dpr; this.canvas.height=h*dpr
     this.unit=Math.min(w/7.64,h/10.64)
     this.invalidate()
   }
@@ -139,9 +151,11 @@ export class Renderer {
     const {state,aim,hint,flight,angle,superBall,guide}=model
     const id=state.chapterId,p=biomes[id],u=unit*dpr
     const bg=assets.background(id)
-    if(bg!==this.bg){
-      scenery(this.scene,this.scene.clientWidth,this.scene.clientHeight,dpr,id,p,assets.get(bg))
-      this.bg=bg
+    // Keep the decoded orientation while its replacement is in flight.
+    const image=assets.get(bg) ?? assets.get('bg/bg_'+id+(bg.endsWith('_mobile')?'':'_mobile'))
+    if(id!==this.bg || image!==this.image){
+      scenery(this.scene,this.sw,this.sh,dpr,id,p,image)
+      this.bg=id;this.image=image
     }
     if(this.tiles!==state.tiles){
       cache.width=canvas.width;cache.height=canvas.height
@@ -160,11 +174,18 @@ export class Renderer {
     const preview=model.cancelling?null:aim ?? hint ?? guide
     const ghost=!flight && !model.victoryPending && state.status==='playing'?model.lastShotAngle:null
     if(ghost!=null)ghostAim(c,ghost,model.lastShotLength,unit)
-    const twins=new Map()
-    for(const i of state.items){
-      if(i.linkId==null)continue
-      const partner=twins.get(i.linkId)
-      if(!partner){twins.set(i.linkId,i); continue}
+    if(this.items!==state.items){
+      this.items=state.items
+      this.links.length=0
+      const twins=new Map()
+      for(const i of state.items){
+        if(i.linkId==null)continue
+        const partner=twins.get(i.linkId)
+        if(partner)this.links.push([partner,i])
+        else twins.set(i.linkId,i)
+      }
+    }
+    for(const [partner,i] of this.links){
       const dx=i.x-partner.x,dy=i.y-partner.y
       const inset=Math.min(.46,.51/Math.hypot(dx,dy))
       const x=partner.x+.5+dx*inset,y=partner.y+.5+dy*inset
@@ -185,16 +206,17 @@ export class Renderer {
     }
     for(const i of state.items)if(!isMob(i))
       entity(c,i,id,assets,time,null,unit,txt,state.tick,this.effects.motion(i.id))
-    for(const item of state.prisms){
-      const evict=preview?.events.some(e=>e.type==='PRISM_EVICTED' && e.id===item.id)
-      prism(c,item,false,evict,time,ghost!=null && model.lastShotFaces.has(item.id))
-    }
     const kick=flight && flight.age<.21 ? .214*Math.sin(Math.PI*Math.sqrt(flight.age/.21)) : 0
     const start=(assets.get('cannons/barrel_'+id)?muzzle(id):.915)-kick
     cannon(c,id,p,assets,angle,kick,superBall,time,!!preview,flight?.age,ghost)
     if(preview){
       if(hint && hint.events[0].angleRad!==aim?.events[0].angleRad)beam(c,p,hint,true,time,unit,txt,start)
       if(aim || guide)beam(c,p,aim || guide,false,time,unit,txt,start)
+    }
+    // An aim or remembered ray must never obscure an installed reflector.
+    for(const item of state.prisms){
+      const evict=preview?.events.some(e=>e.type==='PRISM_EVICTED' && e.id===item.id)
+      prism(c,item,false,evict,time)
     }
     // Keep dotted guides behind the target and its medallion. Live balls fly above it.
     for(const i of state.items)if(isMob(i)){

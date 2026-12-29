@@ -1,31 +1,26 @@
-import { CHAPTERS, WIDTH, HEIGHT } from '../core/constants.mjs?v=17'
+import { CHAPTERS, WIDTH, HEIGHT } from '../core/constants.mjs?v=18'
 
-import { devices } from '../core/sim.mjs?v=17'
+import { devices } from '../core/sim.mjs?v=18'
 
 const newBiomes=CHAPTERS.slice(4)
 const ui=['btn_undo','btn_hint','btn_super','btn_restart','btn_pause','star_full','star_empty','ad_badge'].map(k=>'ui/'+k)
 const objects=['bomb','fragile_block','energy_orb','portal_a','portal_b','ice_mirror',...devices]
 export const projectile=id=>id==='desert'?'orb_icon':'orb_icon_'+id
-const chapter=id=>[
+const chapter=(id,types)=>[
   'ui/'+projectile(id),...(id==='lava'?['tiles/lava_wall_alt']:[]),
   'frames/frame_'+id,'cannons/barrel_'+id,'cannons/base_'+id,
-  ...[1,2,3].map(n=>'mobs/'+id+'_'+n),
-  ...(!newBiomes.includes(id)?['floor_a','floor_b','wall','wedge'].map(k=>'tiles/'+id+'_'+k):[])
+  ...[1,2,3].filter(n=>!types || types.has('mob_'+n)).map(n=>'mobs/'+id+'_'+n),
+  ...(!newBiomes.includes(id)?['floor_a','floor_b','wall','wedge']
+    .filter(k=>k!=='wedge' || !types || types.has(k)).map(k=>'tiles/'+id+'_'+k):[])
 ]
 export const manifest=[
   ...ui,...objects.map(k=>'objects/'+k),'tiles/obsidian_wall',
   ...CHAPTERS.flatMap(id=>[...chapter(id),'bg/bg_'+id,'bg/bg_'+id+'_mobile'])
 ].map(key=>key+'.webp')
 
-export const assetVersion=17
+export const assetVersion=18
 const root = new URL('../../assets/',import.meta.url)
-async function readManifest() {
-  try {
-    const response=await fetch(new URL('manifest.json?v='+assetVersion,root))
-    if(response.ok)return new Set((await response.json()).files)
-  } catch { /* The vector fallback also works without a manifest. */ }
-  return new Set()
-}
+const listed=new Set(manifest)
 
 export class AssetManager {
   images = new Map()
@@ -33,29 +28,36 @@ export class AssetManager {
   get(key) { return this.images.get(key) }
   background(id) {
     const key='bg/bg_'+id
-    return innerHeight>innerWidth && this.listed?.has(key+'_mobile.webp') ? key+'_mobile' : key
+    return innerHeight>innerWidth && listed.has(key+'_mobile.webp') ? key+'_mobile' : key
   }
-  async load(state) {
-    await this.indexAssets()
+  // Start the normal campaign while the rest of the module graph downloads.
+  // A saved run needs its generated board to select the correct chapter.
+  preload(){
+    let save
+    try {save=JSON.parse(localStorage.getItem('ricochet-architect'))} catch {}
+    if(save?.playingEndless || save?.dailyRun)return this.loadKeys(ui)
+    const id=CHAPTERS[0]
+    return this.loadKeys([this.background(id),...ui,...chapter(id,new Set(['mob_1']))])
+  }
+  load(state,first=false) {
     const {chapterId:id,tiles,items}=state
     const types=new Set([...tiles,...items].map(i=>i.type))
     if(tiles.some(t=>t.ice_mirror))types.add('ice_mirror')
-    const keys=[this.background(id),...ui,...chapter(id),...objects.filter(k=>types.has(k)).map(k=>'objects/'+k)]
+    const keys=[this.background(id),...ui,...chapter(id,first?types:null),
+      ...objects.filter(k=>types.has(k)).map(k=>'objects/'+k)]
     if(types.has('obsidian'))keys.push('tiles/obsidian_wall')
     return this.loadKeys(keys)
   }
-  async indexAssets(){
-    this.index ??= readManifest()
-    this.listed=await this.index
+  warmChapter(id){
+    return this.loadKeys(chapter(id))
   }
   async mapBackground(id){
-    await this.indexAssets()
     const key=this.background(id)
     await this.loadKeys([key])
     return this.get(key)
   }
   async loadKeys(keys){
-    const needed=keys.filter(k=>this.listed.has(k+'.webp') && !this.images.has(k))
+    const needed=keys.filter(k=>listed.has(k+'.webp') && !this.images.has(k))
     await Promise.allSettled(needed.map(key=>{
       if(!this.pending.has(key)){
         const img=new Image()
@@ -65,9 +67,10 @@ export class AssetManager {
       }
       return this.pending.get(key)
     }))
-    return needed.length
   }
 }
+
+export const assets=new AssetManager()
 
 export function nineSlice(ctx,img,id) {
   // The source rails have different transparent margins, especially below the ice.

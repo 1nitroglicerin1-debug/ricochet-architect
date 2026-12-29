@@ -1,4 +1,4 @@
-import { glow, oval, poly, spark } from './draw.js?v=17'
+import { glow, oval, poly, spark } from './draw.js?v=18'
 
 const tint={
   comet:['#ed7806','#ffdf38'],

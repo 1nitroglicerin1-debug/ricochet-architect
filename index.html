@@ -5,11 +5,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title></title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./style.css?v=17">
-  <script async src="/sdk.js"></script>
-  <script type="module" src="./src/main.js?v=17"></script>
+  <style>
+    #loading { position:fixed; inset:0; z-index:100; display:grid; place-items:center;
+      background:radial-gradient(ellipse at center,#603d25,#2d190f); color:#ffdb8c; font:40px/1 Georgia,serif }
+    #loading[hidden] { display:none }
+  </style>
+  <script async src="/sdk.js"
+    onload="this.connection=Promise.resolve().then(()=>globalThis.YaGames?.init()).catch(()=>null)"
+    onerror="this.connection=Promise.resolve(null)"></script>
+  <link rel="modulepreload" href="./src/core/constants.mjs?v=18">
+  <link rel="modulepreload" href="./src/render/assets.js?v=18">
+  <link rel="modulepreload" href="./src/core/sim.mjs?v=18">
+  <script type="module" async>
+    import { assets } from './src/render/assets.js?v=18'
+    assets.preload()
+  </script>
+  <script type="module" src="./src/main.js?v=18"></script>
+  <link rel="modulepreload" href="./src/render/renderer.js?v=18">
+  <link rel="modulepreload" href="./src/render/art.js?v=18">
+  <link rel="modulepreload" href="./src/ui/hud.js?v=18">
 </head>
 <body>
+  <div id="loading" role="status"><span aria-hidden="true">✦</span></div>
+  <link rel="stylesheet" href="./style.css?v=18">
   <canvas id="scene" aria-hidden="true"></canvas>
   <main>
     <aside id="left">

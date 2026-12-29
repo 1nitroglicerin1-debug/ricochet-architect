@@ -1,20 +1,20 @@
-import { RAD, MIN_ANGLE, MAX_ANGLE } from './core/constants.mjs?v=17'
-import { levels } from './core/levels.mjs?v=17'
-import { initialState, simulateShot, isMob } from './core/sim.mjs?v=17'
-import { endlessUnlocked, generateWave, newRun, nextWave } from './core/endless.mjs?v=17'
-import { today, generateDaily, completeDaily } from './core/daily.mjs?v=17'
-import { styleUnlocked } from './core/styles.mjs?v=17'
-import { Platform, readSave, writeSave } from './sdk/yandex.js?v=17'
-import { Sound } from './audio/sound.js?v=17'
-import { AssetManager } from './render/assets.js?v=17'
-import { Renderer } from './render/renderer.js?v=17'
-import { Playback, FINISH_TIME, FINISH_RATE } from './render/playback.js?v=17'
-import { Hud } from './ui/hud.js?v=17'
-import { translate, languages } from './ui/i18n.js?v=17'
-import { requestAngle } from './ui/hint.js?v=17'
+import { RAD, MIN_ANGLE, MAX_ANGLE } from './core/constants.mjs?v=18'
+import { levels } from './core/levels.mjs?v=18'
+import { initialState, simulateShot, isMob } from './core/sim.mjs?v=18'
+import { endlessUnlocked, generateWave, newRun, nextWave } from './core/endless.mjs?v=18'
+import { today, generateDaily, completeDaily } from './core/daily.mjs?v=18'
+import { styleUnlocked } from './core/styles.mjs?v=18'
+import { Platform, readSave, writeSave } from './sdk/yandex.js?v=18'
+import { Sound } from './audio/sound.js?v=18'
+import { assets } from './render/assets.js?v=18'
+import { Renderer } from './render/renderer.js?v=18'
+import { Playback, FINISH_TIME, FINISH_RATE } from './render/playback.js?v=18'
+import { Hud } from './ui/hud.js?v=18'
+import { translate, languages } from './ui/i18n.js?v=18'
+import { requestAngle } from './ui/hint.js?v=18'
 
 const canvas=document.querySelector('#arena')
-const assets=new AssetManager(),sound=new Sound(),sdk=new Platform(),save=readSave()
+const sound=new Sound(),sdk=new Platform(),save=readSave()
 const renderer=new Renderer(canvas,document.querySelector('#scene'),assets)
 const hud=new Hud(assets,action)
 const history=[]
@@ -44,6 +44,7 @@ const model={
   get locked(){return !!(drag || this.busy || this.flight || this.victoryPending)}
 }
 function refresh(){
+  if(!model.state)return
   hud.update(model,save,txt,lang)
   canvas.dataset.level=model.state.id
   canvas.dataset.wave=model.state.wave ?? ''
@@ -105,35 +106,57 @@ function guide(){
   model.angle=model.state.hintAngle*RAD
   model.guide=simulateShot(model.state,model.angle)
 }
-async function loadArt(){
-  if(await assets.load(model.state)){
-    renderer.invalidate()
-    refresh()
-  }
-}
 window.addEventListener('resize',()=>{
+  if(!model.state || loadingState)return
   if(model.mode==='map' || model.mode==='styles')refresh()
-  loadArt()
+  assets.mapBackground(model.state.chapterId)
 })
 function rememberShot(shot){
   model.lastShotAngle=shot?.events[0].angleRad ?? null
   model.lastShotLength=shot?.segments[0]?.length ?? 0
-  // A split shot can place several prisms. Suppress every new diamond and
-  // any existing reflector at the first contact of the remembered ray.
-  model.lastShotFaces=new Set()
-  for(const e of shot?.events ?? []){
-    if(e.type==='PRISM_PLACED' || (e.type==='BOUNCE' && e.ballId===0 && e.distance===model.lastShotLength))
-      model.lastShotFaces.add(e.id)
-  }
 }
-function loadState(state,lastShot){
+let loadingState=false
+async function loadState(state,lastShot){
+  // Keep the previous board and its menu intact until the new pack is usable.
+  const first=!model.state
+  loadingState=model.busy=true
+  const bg=assets.background(state.chapterId)
+  const pack=assets.load(state,first)
+  let timer
+  const timeout=new Promise(resolve=>{timer=setTimeout(()=>resolve(false),first?2500:1200)})
+  const loaded=await Promise.race([pack,timeout])
+  clearTimeout(timer)
+  if(loaded===false){
+    // A slow connection can recover after the deadline.
+    pack.then(()=>{
+      if(model.state?.chapterId!==state.chapterId)return
+      renderer.invalidate()
+      refresh()
+    })
+  }
+  loadingState=model.busy=false
   rememberShot(lastShot)
   renderer.effects.clear()
   previousMenu=null
   Object.assign(model,{state,aim:null,hint:null,flight:null,
     mode:state.status==='playing'?null:state.status,victoryPending:null,superBall:false,angle:Math.PI/2})
   guide();refresh()
-  loadArt()
+  if(assets.background(state.chapterId)!==bg)assets.mapBackground(state.chapterId)
+  renderer.resize()
+  renderer.draw(model,0,txt)
+  if(first){
+    const loader=document.querySelector('#loading')
+    loader.classList.add('leaving')
+    const fade=loader.getAnimations()
+    if(fade.length)await Promise.allSettled(fade.map(a=>a.finished))
+    else await new Promise(requestAnimationFrame)
+    loader.hidden=true
+    requestAnimationFrame(()=>{
+      sdk.ready()
+      assets.warmChapter(state.chapterId)
+      requestAnimationFrame(frame)
+    })
+  }
 }
 function enter(id){
   history.length=0
@@ -585,29 +608,32 @@ window.addEventListener('pagehide',()=>{away=true;focusChange()})
 window.addEventListener('pageshow',()=>{away=false;focusChange()})
 document.addEventListener('visibilitychange',focusChange)
 
+let frozen=false
 function frame(now){
   const dt=last?Math.max(0,Math.min(.05,(now-last)/1000)):0
   last=now
-  const active=!isPaused() && !model.mode
+  const paused=isPaused() || loadingState
+  const active=!paused && !model.mode
   if(active){
     const finishing=model.victoryPending?.elapsed<FINISH_TIME
     renderer.effects.advance(dt,finishing ? FINISH_RATE : 1)
     if(model.flight)play(dt)
     if(model.victoryPending)settleVictory(dt)
   }
-  if(model.mode==='styles' && !isPaused())hud.previewStyles(dt)
-  if(model.mode==='map' && now>=model.checkDateAt){
+  if(model.mode==='styles' && !paused)hud.previewStyles(dt)
+  if(model.mode==='map' && !paused && now>=model.checkDateAt){
     model.checkDateAt=now+1000
     if(model.mapDate!==today())refresh()
   }
-  renderer.draw(model,active?dt:0,txt)
+  const freeze=paused || model.mode==='pause' || model.mode==='map' || model.mode==='styles'
+  if(!freeze || !frozen || !renderer.tiles)renderer.draw(model,active?dt:0,txt)
+  frozen=freeze
   requestAnimationFrame(frame)
 }
+sdk.init(l=>{if(!save.language)language(l)},paused=>{platformPaused=paused;focusChange()})
 if(save.dailyRun?.date===today())startDaily(save.dailyRun)
 else if(save.playingEndless && save.endlessRun && endlessUnlocked(save))startRun(save.endlessRun)
 else enter(1)
-frame(performance.now())
 layoutBanner()
 window.addEventListener('resize',layoutBanner)
 window.addEventListener('orientationchange',layoutBanner)
-sdk.init(l=>{if(!save.language)language(l)},paused=>{platformPaused=paused;focusChange()})

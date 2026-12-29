@@ -1,4 +1,4 @@
-import { search } from '../core/solver.mjs?v=17'
+import { search } from '../core/solver.mjs?v=18'
 
 self.onmessage = ({data:{state,superBall,deadline}}) => {
   const iter=search(state,{superBall})
