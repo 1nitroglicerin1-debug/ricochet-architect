@@ -1,7 +1,12 @@
-import { CHAPTERS } from '../core/constants.mjs?v=15'
-import { endlessUnlocked } from '../core/endless.mjs?v=15'
+import { CHAPTERS } from '../core/constants.mjs?v=16'
+import { endlessUnlocked } from '../core/endless.mjs?v=16'
+
+import { today } from '../core/daily.mjs?v=16'
+import { styles, styleUnlocked, totalStars } from '../core/styles.mjs?v=16'
 
 const emblems={
+  daily:'<rect x="3" y="6" width="26" height="23" rx="4" fill="#ffefbe"/><path fill="#f35f36" d="M3 13V9Q3 6 6 6H26Q29 6 29 9V13Z"/><path stroke="#fff1ba" stroke-width="3" d="M10 3V9M22 3V9"/><path fill="#f59d17" d="M16 14l2 4 5 1-4 3 1 4-4-2-4 2 1-4-4-3 5-1Z"/>',
+  styles:'<path fill="#ffdd6b" d="M2 28Q5 10 20 7L25 20Q11 19 2 28Z"/><circle cx="21" cy="12" r="9" fill="#36c8bd"/><circle cx="19" cy="9" r="4" fill="#fffbcf" stroke="none"/><path d="M6 2v8M2 6h8" stroke="#fff5a2" stroke-width="2.2"/>',
   forest:'<path fill="#48aa5a" d="M14 30v-6H3l6-9H6L16 2l10 13h-4l7 9H18v6Z"/>',
   lava:'<path fill="#ff7836" d="M13 2C16 14 2 12 6 24S30 31 26 15L22 19Q23 10 13 2Z"/><path fill="#ffe763" d="M16 16Q6 29 16 30Q24 29 16 16Z"/>',
   glacier:'<path fill="#9aefff" d="M16 1 28 12 21 29 10 30 4 14Z"/><path fill="#39a4e8" d="M16 1 20 15 10 30 9 13Z"/><path fill="white" d="M16 1 9 13 4 14Z"/>',
@@ -45,6 +50,9 @@ export function drawMap({panel,model,save,txt,assets,button,el,star}){
   back.id='back'
   back.setAttribute('aria-label',txt.back)
   emblem(back,'back')
+  const looks=button('styles',txt.styles,head)
+  looks.id='styles'
+  emblem(looks,'styles')
   el('h1',head,txt.map)
   const total=el('span',head)
   total.title=txt.total
@@ -91,7 +99,19 @@ export function drawMap({panel,model,save,txt,assets,button,el,star}){
       for(let j=0;j<3;j++)star(row,j<count)
     }else if(n===save.unlockedLevel)node.setAttribute('aria-current','step')
   })
-  const endless=button('endless','')
+  const modes=el('footer',panel)
+  const daily=button('daily','',modes)
+  daily.id='daily'
+  emblem(daily,'daily')
+  model.mapDate=today()
+  const details=el('span',daily)
+  el('b',details,txt.daily)
+  el('small',details,model.mapDate)
+  const done=save.dailyCompletedDate===model.mapDate
+  const badge=el('strong',daily,done?'✓ '+save.dailyStreak:'!')
+  badge.classList.toggle('done',done)
+  const endless=button('endless','',modes)
+  endless.id='endless'
   endless.disabled=!endlessUnlocked(save)
   emblem(endless,endless.disabled?'lock':'endless')
   const info=el('span',endless)
@@ -99,4 +119,44 @@ export function drawMap({panel,model,save,txt,assets,button,el,star}){
   const run=save.endlessRun
   const resume=run?txt.wave+' '+run.wave+' · ':''
   el('small',info,endless.disabled?txt.endlessLock:resume+txt.best+' '+save.endlessBestWave)
+}
+
+export function drawStyles({panel,save,txt,button,el,star}){
+  const head=el('header',panel)
+  const back=button('closeStyles','',head)
+  back.id='closeStyles'
+  back.setAttribute('aria-label',txt.back)
+  emblem(back,'back')
+  el('h1',head,txt.orbStyles)
+  const total=el('span',head)
+  star(total,true)
+  el('b',total,totalStars(save)+' / '+save.stars.length*3)
+  for(const {id,cost} of styles){
+    const row=el('div',panel)
+    row.className='style-row'
+    row.dataset.style=id
+    const canvas=el('canvas',row)
+    canvas.dataset.trail=id
+    canvas.width=matchMedia('(max-aspect-ratio:11/10)').matches?258:468
+    canvas.height=144
+    const caption=el('div',row)
+    el('b',caption,txt[id])
+    const selected=id===save.orbStyle, open=styleUnlocked(save,id)
+    row.classList.toggle('equipped',selected)
+    if(open){
+      const pick=button('chooseStyle',selected?'✓ '+txt.equipped:txt.choose,row,id)
+      pick.setAttribute('aria-pressed',selected)
+      pick.disabled=selected
+    }else if(id==='solar'){
+      el('small',caption,cost+' ★ '+txt.either)
+      const ad=button('unlockSolar','',row)
+      ad.id='unlockSolar'
+      el('b',ad,'▶ '+txt.watch)
+      el('small',ad,txt.ad+' · '+save.prismAdViews+'/2')
+    }else{
+      const lock=el('span',row,cost+' ★')
+      lock.className='price'
+      emblem(lock,'lock')
+    }
+  }
 }

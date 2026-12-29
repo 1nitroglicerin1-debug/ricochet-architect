@@ -1,5 +1,5 @@
-import { cannonX, cannonY } from '../core/constants.mjs?v=15'
-import { glow, oval, poly, seedRandom, spark } from './draw.js?v=15'
+import { cannonX, cannonY } from '../core/constants.mjs?v=16'
+import { glow, oval, poly, seedRandom, spark } from './draw.js?v=16'
 
 const ink='#2B170E', duration=.76, shake=.14
 const colors={
@@ -120,6 +120,10 @@ export class Effects {
     this.bump=null
     this.rings.length=this.labels.length=0
     this.links.length=this.blasts.length=this.sparks.length=0
+  }
+  startAim(){
+    this.sparks=this.sparks.filter(s=>!s.fan)
+    this.labels=this.labels.filter(l=>l.banner)
   }
   label({x,y,mult},text,banner=false){
     // Leave room for the full ascent inside the playing field, including

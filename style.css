@@ -387,3 +387,98 @@ button.sprite:active:enabled { transform:translateY(2px); --depth:1px }
   .map-stop { --diam:clamp(38px,20cqh,65px) }
 }
 main:has(#arena[data-aim=true]) ~ #lesson { display:none }
+
+/* Daily puzzle and style workshop */
+#styles {
+  margin-right:auto; margin-left:.55em; height:100%; min-height:0;
+  padding-inline:.7em; color:#fff1b7; border-color:#ffdc94; --top:#995832; --bottom:#502616;
+}
+#styles svg { width:1.55em }
+.atlas footer {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.8em;
+  width:min(100%,43em); justify-self:center;
+}
+#daily {
+  --top:#8d55ba; --bottom:#4d2e86; border-color:#ffdb93;
+  box-shadow:inset 0 3px #fff4,inset 0 -4px #0f182337,0 4px 0 1px #26140b;
+}
+#daily svg { width:2.1em }
+#daily span { display:grid; gap:.1em; font-size:1.17em }
+#daily small { font-size:.72em; color:#ffeaa4; font-variant-numeric:tabular-nums }
+#daily strong {
+  background:linear-gradient(#ff8344,#d42f1c); min-width:1.65em; padding:.13em .28em;
+  border-radius:1em; border:2px solid #ffde81; box-shadow:0 2px 3px #1f0a2b9e; white-space:nowrap;
+}
+#daily strong.done { background:#107a60 }
+.streaks { display:grid; gap:.4em; color:#ffe19b; padding:.7em; border-radius:.7em; background:#22111770 }
+#overlay:has(.wardrobe) { background:#180e0cb8; backdrop-filter:blur(6px) }
+#overlay section.wardrobe {
+  width:min(92vw,780px); height:min(90dvh,635px); max-height:none;
+  grid-template-rows:3.1em repeat(5,minmax(0,1fr)); grid-template-columns:minmax(0,1fr);
+  font-size:clamp(14px,min(2.42dvh,1.71vw),19px); padding:1.18em; gap:.72em;
+  border-color:#e4a95c; color:#fff1cb;
+  background:repeating-linear-gradient(3deg,transparent 0 7px,#ffe5a609 8px 9px,transparent 10px 17px),
+    linear-gradient(#714128,#3b2119 46%,#482617);
+  box-shadow:0 0 0 4px #331710,0 9px 0 4px #23120f,0 22px 40px #100910bd,inset 0 0 0 3px #402010,inset 0 0 0 5px #f4c57859;
+}
+.wardrobe header { display:flex; align-items:center; justify-content:space-between; position:relative }
+.wardrobe h1 { position:absolute; left:50%; transform:translateX(-50%); color:#ffedc5; white-space:nowrap; text-shadow:0 3px #351708 }
+.wardrobe header span {
+  display:flex; align-items:center; gap:.32em; padding:.26em .68em .26em .36em;
+  border:1px solid #cb8e4d; background:#31190e; border-radius:2em; font-variant-numeric:tabular-nums;
+}
+.wardrobe header canvas { width:1.45em; height:auto }
+#closeStyles { min-height:0; height:85%; width:3.12em; border-color:#ffd780 }
+#closeStyles svg { width:1.52em }
+.style-row {
+  display:grid; align-items:center; gap:1.12em; text-align:left; min-height:0;
+  grid-template-columns:35% minmax(0,1fr) 8.6em; padding:.47em .9em .47em .49em;
+  border:2px solid #ae7244; border-radius:.9em; background:linear-gradient(#603721,#462415);
+  box-shadow:inset 0 2px #ffcf832a,0 3px 1px #210e0b99;
+}
+.style-row.equipped { border-color:#ffe19a; background:linear-gradient(#21685d,#113e38); box-shadow:inset 0 2px #ffe4a542,0 2px 7px #130a0b }
+.style-row canvas {
+  width:100%; height:100%; min-height:0; object-fit:contain; border-radius:.6em;
+  background:radial-gradient(ellipse at 68% 50%,#343050,#17162c 82%);
+  box-shadow:inset 0 0 0 2px #271518,inset 0 3px 10px #0b081f,0 1px #ffd78354;
+}
+.style-row>div { display:grid; gap:.24em; font-size:1.16em }
+.style-row small { color:#ffdf8d; font-size:.78em }
+.style-row button { border-color:#ffdb8d; min-height:2.76em; border-radius:.7em }
+.style-row button:disabled { filter:none; background:#143c36; color:#91ffe0; border-color:#63d0b1; box-shadow:inset 0 2px 3px #0006 }
+.style-row .price { display:flex; align-items:center; justify-content:center; gap:.44em; color:#ffde8b; font-size:1.1em }
+.price svg { width:1.2em }
+#unlockSolar { flex-direction:column; gap:.12em; --top:#b556b2; --bottom:#75327e; padding:.3em }
+@media (max-aspect-ratio:11/10) {
+  .atlas h1 { position:static; transform:none; font-size:1em }
+  #styles { margin:0; font-size:.92em; padding-inline:.5em; gap:.23em }
+  .atlas header { gap:.45em }
+  #styles svg { width:1.26em }
+  #daily span, #endless span { font-size:1em }
+  #daily svg, #endless svg { width:1.54em; flex:none }
+  #endless, #daily { gap:.34em; line-height:1.14 }
+  #daily strong { position:absolute; right:0; top:-.47em; font-size:.84em }
+  #daily:has(.done) svg { display:none }
+  #daily strong.done { position:static; order:-1; font-size:.8em }
+  #endless small, #daily small { font-size:.73em }
+  .atlas footer { gap:.58em }
+  #overlay section.wardrobe { width:95vw; height:min(calc(100dvh - 84px),715px); padding:.77em; gap:.6em; font-size:clamp(12px,3.55vw,18px) }
+  .wardrobe h1 { left:44%; font-size:1.3em }
+  .wardrobe header span { font-size:.86em; padding-inline:.25em .48em }
+  .style-row { padding:.44em; gap:.48em; grid-template-columns:33% minmax(0,1fr) 6.85em }
+  .style-row>div { font-size:1.02em }
+  .style-row button { font-size:.93em; min-height:3.5em }
+  #unlockSolar small { font-size:.73em }
+}
+@media (max-width:400px) {
+  #styles svg { display:none }
+  .atlas h1 { font-size:.95em }
+  .atlas header span { font-size:.76em }
+  #daily span,#endless span { font-size:.93em }
+}
+@media (max-height:520px) and (aspect-ratio>11/10) {
+  #overlay section.wardrobe { height:92dvh; font-size:12px; padding:.64em .97em .94em; gap:.48em; grid-template-rows:2.7em repeat(5,minmax(0,1fr)) }
+  .style-row { padding:.25em .7em; grid-template-columns:32% minmax(0,1fr) 8.6em }
+  #unlockSolar { gap:0; padding:.1em }
+  .style-row button { min-height:2.4em }
+}

@@ -1,15 +1,17 @@
-import { RAD, MIN_ANGLE, MAX_ANGLE } from './core/constants.mjs?v=15'
-import { levels } from './core/levels.mjs?v=15'
-import { initialState, simulateShot, isMob } from './core/sim.mjs?v=15'
-import { endlessUnlocked, generateWave, newRun, nextWave } from './core/endless.mjs?v=15'
-import { Platform, readSave, writeSave } from './sdk/yandex.js?v=15'
-import { Sound } from './audio/sound.js?v=15'
-import { AssetManager } from './render/assets.js?v=15'
-import { Renderer } from './render/renderer.js?v=15'
-import { Playback, FINISH_TIME, FINISH_RATE } from './render/playback.js?v=15'
-import { Hud } from './ui/hud.js?v=15'
-import { translate, languages } from './ui/i18n.js?v=15'
-import { requestAngle } from './ui/hint.js?v=15'
+import { RAD, MIN_ANGLE, MAX_ANGLE } from './core/constants.mjs?v=16'
+import { levels } from './core/levels.mjs?v=16'
+import { initialState, simulateShot, isMob } from './core/sim.mjs?v=16'
+import { endlessUnlocked, generateWave, newRun, nextWave } from './core/endless.mjs?v=16'
+import { today, generateDaily, completeDaily } from './core/daily.mjs?v=16'
+import { styleUnlocked } from './core/styles.mjs?v=16'
+import { Platform, readSave, writeSave } from './sdk/yandex.js?v=16'
+import { Sound } from './audio/sound.js?v=16'
+import { AssetManager } from './render/assets.js?v=16'
+import { Renderer } from './render/renderer.js?v=16'
+import { Playback, FINISH_TIME, FINISH_RATE } from './render/playback.js?v=16'
+import { Hud } from './ui/hud.js?v=16'
+import { translate, languages } from './ui/i18n.js?v=16'
+import { requestAngle } from './ui/hint.js?v=16'
 
 const canvas=document.querySelector('#arena')
 const assets=new AssetManager(),sound=new Sound(),sdk=new Platform(),save=readSave()
@@ -22,19 +24,21 @@ let drag=null, away=false, advertising=false, previousMenu=null, platformPaused=
 const INTERSTITIAL_COOLDOWN_MS=90000
 const REWARD_GUARD_MS=45000
 const INTERSTITIAL_KEY='ricochet-architect-interstitial'
-let lastRewardedAt=0, interstitialBusy=false, lastInterstitialAt=readInterstitialClock()
-function readInterstitialClock(){
-  try {return Number(sessionStorage.getItem(INTERSTITIAL_KEY))||0} catch {return 0}
+const REWARD_KEY='ricochet-architect-reward'
+let lastRewardedAt=readClock(REWARD_KEY), interstitialBusy=false, lastInterstitialAt=readClock(INTERSTITIAL_KEY)
+function readClock(key){
+  try {return Number(sessionStorage.getItem(key))||0} catch {return 0}
 }
 function markInterstitial(){
   lastInterstitialAt=Date.now()
   try {sessionStorage.setItem(INTERSTITIAL_KEY,String(lastInterstitialAt))} catch {}
 }
 const model={
-  mode:null, busy:false, superBall:false, lastShotAngle:null,
+  mode:null, checkDateAt:0, busy:false, superBall:false, lastShotAngle:null,
   // A hybrid laptop can have touch points while the primary pointer is a mouse.
   touch:matchMedia('(pointer:coarse)').matches ||
     (navigator.maxTouchPoints>0 && !matchMedia('(pointer:fine)').matches),
+  get orbStyle(){return save.orbStyle},
   get pressed(){return drag?.target.id},
   get mouseHeld(){return drag?.mouse},
   get canUndo(){return history.length>0},
@@ -113,21 +117,36 @@ async function loadArt(){
   }
 }
 window.addEventListener('resize',()=>{
-  if(model.mode==='map')refresh()
+  if(model.mode==='map' || model.mode==='styles')refresh()
   loadArt()
 })
+function rememberShot(shot){
+  model.lastShotAngle=shot?.events[0].angleRad ?? null
+  model.lastShotLength=shot?.segments[0]?.length ?? 0
+  // A split shot can place several prisms. Suppress every new diamond and
+  // any existing reflector at the first contact of the remembered ray.
+  model.lastShotFaces=new Set()
+  for(const e of shot?.events ?? []){
+    if(e.type==='PRISM_PLACED' || (e.type==='BOUNCE' && e.ballId===0 && e.distance===model.lastShotLength))
+      model.lastShotFaces.add(e.id)
+  }
+}
 function loadState(state,lastShot){
+  rememberShot(lastShot)
   renderer.effects.clear()
   previousMenu=null
   Object.assign(model,{state,aim:null,hint:null,flight:null,
-    lastShotAngle:lastShot?.events[0].angleRad ?? null,lastShotLength:lastShot?.segments[0]?.length ?? 0,
     mode:state.status==='playing'?null:state.status,victoryPending:null,superBall:false,angle:Math.PI/2})
   guide();refresh()
   loadArt()
 }
 function enter(id){
   history.length=0
-  if(save.playingEndless){save.playingEndless=false;writeSave(save)}
+  if(save.playingEndless || save.dailyRun){
+    save.playingEndless=false
+    save.dailyRun=null
+    writeSave(save)
+  }
   loadState(initialState(levels[id-1]))
 }
 function startRun(run=newRun(crypto.getRandomValues(new Uint32Array(1))[0])){
@@ -142,11 +161,33 @@ function startRun(run=newRun(crypto.getRandomValues(new Uint32Array(1))[0])){
     lastShot=simulateShot(state,angle,{superBall})
     state=lastShot.nextState
   }
+  save.dailyRun=null
   save.playingEndless=true
   save.endlessRun=run
   if(state.status==='win')recordWave(state.wave)
   writeSave(save)
   loadState(state,lastShot)
+}
+function startDaily(run={date:today(),shots:[]}){
+  history.length=0
+  let state=initialState(generateDaily(run.date)),lastShot
+  for(const {angle,superBall} of run.shots){
+    if(state.status!=='playing')return startDaily()
+    history.push({state,angle,superBall})
+    lastShot=simulateShot(state,angle,{superBall})
+    state=lastShot.nextState
+  }
+  save.playingEndless=false
+  save.dailyRun=run
+  if(state.status==='win')completeDaily(save,run.date)
+  writeSave(save)
+  loadState(state,lastShot)
+}
+
+// Keep the menu paused until the platform has closed the interstitial.
+async function dailyBreak(next){
+  if(history.length)await maybeShowInterstitial('daily')
+  next()
 }
 function recordWave(wave){
   if(wave<=save.endlessBestWave)return
@@ -171,13 +212,15 @@ function advanceWave(){
 function undo(){
   if(!history.length)return
   const lastShot=history.pop()
-  if(model.state.wave){
-    save.endlessRun.shots.pop()
+  if(model.state.wave || model.state.dailyDate){
+    const run=model.state.wave?save.endlessRun:save.dailyRun
+    run.shots.pop()
     if(lastShot.superBall)save.stock=Math.min(2,save.stock+1)
   }else save.stock=lastShot.stock
   writeSave(save)
   renderer.effects.clear()
-  Object.assign(model,{...lastShot,mode:null,aim:null,hint:null,lastShotAngle:null,lastShotLength:0})
+  rememberShot(null)
+  Object.assign(model,{...lastShot,mode:null,aim:null,hint:null})
   if(model.touch)preview(lastShot.angle)
   guide();refresh()
 }
@@ -185,10 +228,23 @@ async function reward(){
   advertising=true;sync()
   try {
     const ok=await sdk.reward(()=>{advertising=true;sync()})
-    if(ok)lastRewardedAt=Date.now()
-    else hud.toast(txt.noAd)
+    if(ok){
+      lastRewardedAt=Date.now()
+      try {sessionStorage.setItem(REWARD_KEY,String(lastRewardedAt))} catch {}
+    }else hud.toast(txt.noAd)
     return ok
   } finally {advertising=false;sync()}
+}
+async function unlockSolar(){
+  if(model.mode!=='styles' || styleUnlocked(save,'solar'))return
+  model.busy=true
+  try{
+    if(!await reward())return
+    save.prismAdViews++
+    if(save.prismAdViews===2)save.orbStyle='solar'
+    writeSave(save)
+    refresh()
+  } finally {model.busy=false}
 }
 async function bonus(key){
   model.busy=true;refresh()
@@ -214,7 +270,7 @@ async function bonus(key){
 function action(key,value){
   if(isPaused() || model.busy || drag)return
   sound.unlock()
-  if((model.flight || model.victoryPending) && !['pause','resume','map','chapter','endless','select','back','language','sound'].includes(key))return
+  if((model.flight || model.victoryPending) && !['pause','resume','map','chapter','endless','daily','styles','chooseStyle','unlockSolar','closeStyles','select','back','language','sound'].includes(key))return
   switch(key){
     case 'aimLeft':
     case 'aimRight':
@@ -229,21 +285,47 @@ function action(key,value){
     case 'resume': model.mode=null;break
     case 'sound': save.userMute=!save.userMute;writeSave(save);break
     case 'language': save.language=value;writeSave(save);language(value);break
-    case 'map':
-      previousMenu=model.mode
-      model.mapChapter=Math.floor(((model.state.wave?save.unlockedLevel:model.state.id)-1)/8)
-      model.mode='map'
+    case 'map': {
+      const open=()=>{
+        previousMenu=model.mode
+        const n=model.state.wave || model.state.dailyDate?save.unlockedLevel:model.state.id
+        model.mapChapter=Math.floor((n-1)/8)
+        model.mode='map'
+        refresh()
+      }
+      if(model.state.dailyDate && model.mode!=='pause')dailyBreak(open)
+      else open()
+      return
+    }
+    case 'styles': model.mode='styles';break
+    case 'closeStyles': model.mode='map';break
+    case 'chooseStyle':
+      if(model.mode!=='styles' || !styleUnlocked(save,value))return
+      save.orbStyle=value
+      writeSave(save)
       break
+    case 'unlockSolar': unlockSolar();return
+    case 'daily':
+      if(model.state.dailyDate===today() && previousMenu==='pause'){
+        model.mode=null;guide();refresh()
+      }else startDaily()
+      return
     case 'chapter': model.mapChapter=value;break
     case 'back': model.mode=previousMenu==='pause'?null:previousMenu;break
     case 'endless':
       if(!endlessUnlocked(save))return
-      if(!model.state.wave)startRun(save.endlessRun ?? undefined)
+      if(model.state.dailyDate && previousMenu==='pause')dailyBreak(()=>startRun(save.endlessRun ?? undefined))
+      else if(!model.state.wave)startRun(save.endlessRun ?? undefined)
       else if(previousMenu==='win')advanceWave()
       else {model.mode=previousMenu==='lose'?'lose':null;guide();refresh()}
       return
     case 'continueWave': continueWave();return
-    case 'select': if(value<=save.unlockedLevel)enter(value);return
+    case 'select':
+      if(value<=save.unlockedLevel){
+        if(model.state.dailyDate && previousMenu==='pause')dailyBreak(()=>enter(value))
+        else enter(value)
+      }
+      return
     case 'next': {
       if(model.state.wave){advanceWave();return}
       const target=model.state.id+1
@@ -254,6 +336,7 @@ function action(key,value){
     }
     case 'retry':
     case 'restart': {
+      if(model.state.dailyDate){dailyBreak(()=>startDaily());return}
       if(model.state.wave){
         breakFlow(()=>maybeShowInterstitial('restartRun'),()=>startRun())
         return
@@ -275,18 +358,19 @@ function fire(shot){
   const {state,superBall}=model,angle=shot.events[0].angleRad
   history.push({state,angle,superBall,stock:save.stock})
   if(superBall)save.stock--
-  if(state.wave)save.endlessRun.shots.push({angle,superBall})
-  if(state.wave || superBall)writeSave(save)
+  const run=state.wave?save.endlessRun:state.dailyDate?save.dailyRun:null
+  if(run)run.shots.push({angle,superBall})
+  if(run || superBall)writeSave(save)
   model.state={...state,balls:state.balls-1}
-  model.lastShotAngle=angle
-  model.lastShotLength=shot.segments[0]?.length ?? 0
+  rememberShot(shot)
   model.flight=new Playback(shot)
   model.aim=model.guide=model.hint=null
   refresh()
 }
 function beginVictory(s){
   model.victoryPending={elapsed:0,quiet:0}
-  if(s.wave)recordWave(s.wave)
+  if(s.dailyDate)completeDaily(save,s.dailyDate)
+  else if(s.wave)recordWave(s.wave)
   else {
     save.stars[s.id-1]=Math.max(save.stars[s.id-1],3-Math.max(0,s.maxBalls-s.balls-s.par))
     save.unlockedLevel=Math.max(save.unlockedLevel,Math.min(levels.length,s.id+1))
@@ -358,6 +442,7 @@ function play(dt){
 function preview(angle){
   const next=Math.min(MAX_ANGLE*RAD,Math.max(MIN_ANGLE*RAD,angle))
   if(model.aim && model.angle===next)return
+  if(!model.aim)renderer.effects.startAim()
   model.angle=next
   model.aim=simulateShot(model.state,next,{superBall:model.superBall})
   if(model.touch)hud.showAngle(next/RAD)
@@ -459,7 +544,10 @@ document.addEventListener('keydown',e=>{
   }
   if(confirm && (model.mode==='win' || model.mode==='lose')){
     e.preventDefault()
-    if(!e.repeat)action(model.mode==='win' && (model.state.wave || model.state.id<levels.length)?'next':'retry')
+    if(!e.repeat){
+      if(model.mode==='win' && model.state.dailyDate)action('map')
+      else action(model.mode==='win' && (model.state.wave || model.state.id<levels.length)?'next':'retry')
+    }
     return
   }
   if(key==='Escape' || (key==='Space' && !model.mode)){
@@ -468,6 +556,7 @@ document.addEventListener('keydown',e=>{
     if(drag){cancel();return}
     if(!model.mode)action('pause')
     else if(model.mode==='pause')action('resume')
+    else if(model.mode==='styles')action('closeStyles')
     else if(model.mode==='map')action('back')
   } else if(!e.repeat && !model.mode && !model.locked){
     if(key==='KeyZ')action('undo')
@@ -495,10 +584,16 @@ function frame(now){
     if(model.flight)play(dt)
     if(model.victoryPending)settleVictory(dt)
   }
+  if(model.mode==='styles' && !isPaused())hud.previewStyles(dt)
+  if(model.mode==='map' && now>=model.checkDateAt){
+    model.checkDateAt=now+1000
+    if(model.mapDate!==today())refresh()
+  }
   renderer.draw(model,active?dt:0,txt)
   requestAnimationFrame(frame)
 }
-if(save.playingEndless && save.endlessRun && endlessUnlocked(save))startRun(save.endlessRun)
+if(save.dailyRun?.date===today())startDaily(save.dailyRun)
+else if(save.playingEndless && save.endlessRun && endlessUnlocked(save))startRun(save.endlessRun)
 else enter(1)
 frame(performance.now())
 layoutBanner()

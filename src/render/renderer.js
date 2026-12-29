@@ -1,11 +1,12 @@
-import { isMob } from '../core/sim.mjs?v=15'
-import { Effects } from './effects.js?v=15'
-import { projectile } from './assets.js?v=15'
-import { biomes } from '../themes/biomes.mjs?v=15'
-import { surface,prism,entity,cannon,badge,muzzle } from './art.js?v=15'
-import { oval,poly,glow,spark } from './draw.js?v=15'
-import { scenery } from './scenery.js?v=15'
-import { WIDTH,HEIGHT,cannonX,cannonY } from '../core/constants.mjs?v=15'
+import { isMob } from '../core/sim.mjs?v=16'
+import { paintTrail } from './trails.js?v=16'
+import { Effects } from './effects.js?v=16'
+import { projectile } from './assets.js?v=16'
+import { biomes } from '../themes/biomes.mjs?v=16'
+import { surface,prism,entity,cannon,badge,muzzle } from './art.js?v=16'
+import { oval,poly,glow,spark } from './draw.js?v=16'
+import { scenery } from './scenery.js?v=16'
+import { WIDTH,HEIGHT,cannonX,cannonY } from '../core/constants.mjs?v=16'
 
 const hue=(p,m)=>m===1?p.beam:m===2?'#29f1f0':m===3?'#fb75ff':'#fff352'
 
@@ -60,7 +61,7 @@ function beam(c,p,shot,hint,time,unit,txt,start) {
 
 // Sample by path length, independent of frame rate. Keep exact corners and
 // cut the ribbon at portal exits, even when several balls share a clock.
-function ribbon(c,p,track,distance,orb,superBall,start){
+function ribbon(c,p,track,distance,orb,superBall,start,style,time){
   let j=track.length-1
   while(j>=0 && track[j].distance>distance)j--
   if(j<0)return
@@ -81,29 +82,7 @@ function ribbon(c,p,track,distance,orb,superBall,start){
     }
     d=Math.max(min,track[j].distance,d-stride)
   }
-  const [outer,inner]=shard?['#75e635','#efffa6']:superBall?['#00e9a1','#ffdc48']:
-    mult>=3?['#ae45ff','#ffbf39']:mult===2?['#00dee9','#99ffff']:[p.frame[1],'#ffcf57']
-  const size=shard?.45:superBall?1.26:1+.1*Math.min(mult-1,3)
-  const {x,y}=points[0]
-  c.save()
-  for(const [color,w] of [[outer+'52',.43],[outer,.26],[inner,.145],['#fffce3',.058]]){
-    // Round joins hide the seams between progressively thinner sections.
-    c.strokeStyle=color
-    for(let i=points.length-1;i>0;i--){
-      const a=points[i],b=points[i-1]
-      const f=1-(i-.5)/points.length
-      c.lineWidth=w*size*f
-      c.globalAlpha=Math.min(1,f*2.2)
-      c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.stroke()
-    }
-  }
-  c.globalAlpha=1
-  glow(c,x,y,.52*size,outer+'eb')
-  const r=shard?.068:.138
-  oval(c,x,y,r,r,'#fff9d8',inner,.026)
-  if(orb && !shard)c.drawImage(orb,x-r,y-r,2*r,2*r)
-  oval(c,x,y,.035,.035,'white')
-  c.restore()
+  paintTrail(c,points,{p,orb,style,time,mult,shard,superBall})
 }
 
 function tutorial(c,angle,time) {
@@ -201,7 +180,10 @@ export class Renderer {
     }
     for(const i of state.items)if(!isMob(i))
       entity(c,i,id,assets,time,null,unit,txt,state.tick,this.effects.motion(i.id))
-    for(const item of state.prisms)prism(c,item,false,preview?.events.some(e=>e.type==='PRISM_EVICTED' && e.id===item.id),time)
+    for(const item of state.prisms){
+      const evict=preview?.events.some(e=>e.type==='PRISM_EVICTED' && e.id===item.id)
+      prism(c,item,false,evict,time,ghost!=null && model.lastShotFaces.has(item.id))
+    }
     const kick=flight && flight.age<.21 ? .214*Math.sin(Math.PI*Math.sqrt(flight.age/.21)) : 0
     const start=(assets.get('cannons/barrel_'+id)?muzzle(id):.915)-kick
     cannon(c,id,p,assets,angle,kick,superBall,time,!!preview,flight?.age,ghost)
@@ -216,7 +198,7 @@ export class Renderer {
       entity(c,i,id,assets,time,reaction,unit,txt)
     }
     if(flight)for(const track of flight.tracks.values())
-      ribbon(c,p,track,flight.distance,assets.get('ui/'+projectile(id)),superBall,start)
+      ribbon(c,p,track,flight.distance,assets.get('ui/'+projectile(id)),superBall,start,model.orbStyle,time)
     if(guide && state.id===1 && !superBall)tutorial(c,angle,time)
     this.effects.draw(c)
     c.restore()

@@ -1,8 +1,11 @@
-import { projectile } from '../render/assets.js?v=15'
-import { languages } from './i18n.js?v=15'
-import { oval,rect,poly,grad,spark } from '../render/draw.js?v=15'
-import { drawMap } from './map.js?v=15'
-import { RAD, LEVEL_COUNT } from '../core/constants.mjs?v=15'
+import { projectile } from '../render/assets.js?v=16'
+import { languages } from './i18n.js?v=16'
+import { oval,rect,poly,grad,spark } from '../render/draw.js?v=16'
+import { currentStreak } from '../core/daily.mjs?v=16'
+import { previewTrail } from '../render/trails.js?v=16'
+import { biomes } from '../themes/biomes.mjs?v=16'
+import { drawMap, drawStyles } from './map.js?v=16'
+import { RAD, LEVEL_COUNT } from '../core/constants.mjs?v=16'
 
 const $=s=>document.querySelector(s)
 function el(tag,parent,text){
@@ -107,6 +110,13 @@ export class Hud {
       this.buttons[key]=btn
     }
   }
+  styleTime=0
+  previewStyles(dt){
+    this.styleTime+=dt
+    for(const canvas of this.samples){
+      previewTrail(canvas,this.styleTime,biomes[this.previewBiome],this.assets.get('ui/'+projectile(this.previewBiome)))
+    }
+  }
   showAngle(degrees){
     const value=degrees.toFixed(1)+'°'
     this.angle.textContent=document.documentElement.lang==='en'?value:value.replace('.',',')
@@ -138,12 +148,12 @@ export class Hud {
     }
     main.dataset.biome=s.chapterId
     $('#arena').setAttribute('aria-label',txt.title)
-    main.classList.toggle('endless',!!s.wave)
-    $('#chapter').textContent=s.wave?txt.endless:txt.chapter+' '+Math.ceil(s.id/8)+' · '+txt[s.chapterId]
+    main.classList.toggle('endless',!!(s.wave || s.dailyDate))
+    $('#chapter').textContent=s.dailyDate?txt.daily:s.wave?txt.endless:txt.chapter+' '+Math.ceil(s.id/8)+' · '+txt[s.chapterId]
     const tip=$('#lesson')
     tip.hidden=!!(mode || !s.tip || s.balls!==s.maxBalls || model.aim || model.hint)
     tip.textContent=txt[s.tip] ?? ''
-    $('#level').textContent=s.wave?txt.wave+' '+s.wave:txt.level+' '+s.id
+    $('#level').textContent=s.dailyDate?s.dailyDate:s.wave?txt.wave+' '+s.wave:txt.level+' '+s.id
     $('#balls').title=txt.balls
     $('#balls b').textContent=s.balls
     icon($('#balls canvas'),projectile(s.chapterId),this.assets,txt)
@@ -153,7 +163,10 @@ export class Hud {
     $('#stars').replaceChildren()
     $('#stars').title=txt.stars
     const star=(parent,full)=>icon(el('canvas',parent),full?'star_full':'star_empty',this.assets,txt)
-    if(s.wave){
+    if(s.dailyDate){
+      $('#stars').title=txt.streak
+      $('#stars').textContent=txt.streak+' '+currentStreak(save,s.dailyDate)
+    }else if(s.wave){
       $('#stars').title=txt.best
       $('#stars').textContent=txt.best+' '+save.endlessBestWave
     }else for(let i=0;i<3;i++)star($('#stars'),i<stars)
@@ -177,6 +190,8 @@ export class Hud {
     const panel=$('#overlay section')
     panel.replaceChildren()
     panel.classList.toggle('atlas',mode==='map')
+    panel.classList.toggle('wardrobe',mode==='styles')
+    this.samples=null
     panel.dataset.biome=s.chapterId
     panel.scrollTop=0
     $('#overlay').hidden=!mode
@@ -189,13 +204,35 @@ export class Hud {
       return b
     }
     if(mode==='map')return drawMap({panel,model,save,txt,assets:this.assets,button,el,star})
-    el('h1',panel,mode==='win' && s.id===LEVEL_COUNT?txt.complete:txt[mode])
+    if(mode==='styles'){
+      drawStyles({panel,save,txt,button,el,star})
+      this.samples=panel.querySelectorAll('[data-trail]')
+      this.previewBiome=s.chapterId
+      this.previewStyles(0)
+      return
+    }
+    const victory=s.dailyDate?txt.dailyWin:s.id===LEVEL_COUNT?txt.complete:txt.win
+    el('h1',panel,mode==='win'?victory:txt[mode])
     if(mode==='pause'){
       button('resume')
       button('sound',txt.sound+' · '+(save.userMute?txt.off:txt.on))
       const row=el('div',panel);row.className='row'
       for(const l of languages)button('language',l.toUpperCase(),row,l).classList.toggle('selected',l===lang)
       button('map')
+    } else if(s.dailyDate){
+      el('h2',panel,s.dailyDate)
+      if(mode==='win'){
+        const stats=el('div',panel)
+        stats.className='streaks'
+        el('span',stats,txt.streak+' · '+save.dailyStreak)
+        el('span',stats,txt.bestStreak+' · '+save.dailyBestStreak)
+        button('map').className='selected'
+        button('retry',txt.restart)
+      }else{
+        button('retryUndo',txt.undo)
+        button('retry',txt.restart)
+        button('map')
+      }
     } else if(s.wave){
       el('h2',panel,txt.wave+' '+s.wave+' · '+txt.best+' '+save.endlessBestWave)
       if(mode==='win')button('next',txt.nextWave)

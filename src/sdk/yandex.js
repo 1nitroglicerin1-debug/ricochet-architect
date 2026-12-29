@@ -1,11 +1,16 @@
-import { LEVEL_COUNT } from '../core/constants.mjs?v=15'
+import { LEVEL_COUNT } from '../core/constants.mjs?v=16'
+
+import { validDate } from '../core/daily.mjs?v=16'
+import { styleUnlocked } from '../core/styles.mjs?v=16'
+
+const count=n=>Number.isSafeInteger(n) && n>0?n:0
+const validShots=shots=>Array.isArray(shots) && shots.length<=8 && shots.every(s=>
+  Number.isFinite(s?.angle) && s.angle>0 && s.angle<Math.PI && typeof s.superBall==='boolean')
 
 const KEY='ricochet-architect'
 function readRun(run){
   if(!Number.isInteger(run?.seed) || run.seed<0 || run.seed>0xffffffff ||
-     !Number.isSafeInteger(run.wave) || run.wave<1 || !Array.isArray(run.shots) ||
-     run.shots.length>8 || !run.shots.every(s=>Number.isFinite(s?.angle) &&
-       s.angle>0 && s.angle<Math.PI && typeof s.superBall==='boolean'))return null
+     !Number.isSafeInteger(run.wave) || run.wave<1 || !validShots(run.shots))return null
   return {seed:run.seed,generator:[2,3].includes(run.generator)?run.generator:1,wave:run.wave,shots:run.shots,continued:run.continued===true}
 }
 export function readSave(){
@@ -13,7 +18,15 @@ export function readSave(){
   try {s=JSON.parse(localStorage.getItem(KEY))} catch {}
   const stars=Array.from({length:LEVEL_COUNT},(_,i)=>[1,2,3].includes(s?.stars?.[i])?s.stars[i]:0)
   const unlocked=Number.isInteger(s?.unlockedLevel)?s.unlockedLevel:1
+  const dailyCompletedDate=validDate(s?.dailyCompletedDate)?s.dailyCompletedDate:null
+  const dailyStreak=dailyCompletedDate?count(s.dailyStreak):0
+  const prismAdViews=Math.min(2,count(s?.prismAdViews))
+  const daily=s?.dailyRun
   return {
+    dailyCompletedDate,dailyStreak,dailyBestStreak:Math.max(dailyStreak,count(s?.dailyBestStreak)),
+    dailyTotalSolved:count(s?.dailyTotalSolved),
+    dailyRun:validDate(daily?.date) && validShots(daily.shots)?{date:daily.date,shots:daily.shots}:null,
+    prismAdViews,orbStyle:styleUnlocked({stars,prismAdViews},s?.orbStyle)?s.orbStyle:'classic',
     endlessBestWave:Number.isSafeInteger(s?.endlessBestWave)?Math.max(0,s.endlessBestWave):0,
     endlessRun:readRun(s?.endlessRun),
     playingEndless:s?.playingEndless===true,

@@ -1,7 +1,7 @@
-import { CHAPTERS, RAD, cannonX, cannonY, BLAST, cannonClear } from './constants.mjs?v=15'
-import { initialState, simulateShot, exposedFaces } from './sim.mjs?v=15'
-import { parse, levels } from './levels.mjs?v=15'
-import { stateKey } from './solver.mjs?v=15'
+import { CHAPTERS, RAD, cannonX, cannonY, BLAST, cannonClear } from './constants.mjs?v=16'
+import { initialState, simulateShot, exposedFaces } from './sim.mjs?v=16'
+import { parse, levels } from './levels.mjs?v=16'
+import { stateKey } from './solver.mjs?v=16'
 
 export const endlessUnlocked = save => save.unlockedLevel >= 4
 export const newRun = seed => ({seed:seed>>>0, generator:3, wave:1, shots:[], continued:false})

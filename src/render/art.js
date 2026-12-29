@@ -1,7 +1,7 @@
-import { oval,rect,poly,grad,glow,seedRandom,spark } from './draw.js?v=15'
-import { nineSlice } from './assets.js?v=15'
-import { exposedFaces,polygon,direction,activeBarrier,devices } from '../core/sim.mjs?v=15'
-import { WIDTH,HEIGHT,cannonX,cannonY,RADIUS,RAD,medalOffset } from '../core/constants.mjs?v=15'
+import { oval,rect,poly,grad,glow,seedRandom,spark } from './draw.js?v=16'
+import { nineSlice } from './assets.js?v=16'
+import { exposedFaces,polygon,direction,activeBarrier,devices } from '../core/sim.mjs?v=16'
+import { WIDTH,HEIGHT,cannonX,cannonY,RADIUS,RAD,medalOffset } from '../core/constants.mjs?v=16'
 
 const ink='#0b2431', gold=['#fff5b0','#ffbe32','#ac5719']
 function jewel(c,x,y,size,color) {
@@ -561,8 +561,17 @@ export function surface(c,state,p,assets) {
   }
 }
 
-export function prism(c,item,ghost,evict,time) {
+export function prism(c,item,ghost,evict,time,quiet=false) {
   c.save(); c.translate(item.x,item.y); c.rotate(Math.atan2(item.nx,-item.ny))
+  // The reflecting face remains in the FIFO even when its old marker
+  // is suppressed. Keep the contact strip and eviction warning legible.
+  if(quiet){
+    if(!evict)c.globalAlpha=.22
+    const w=item.length
+    rect(c,-w/2,-.032,w,.064,.03,evict?'#ff4669':'#bde6df',ink,.02)
+    c.restore()
+    return
+  }
   if(ghost)c.globalAlpha=.73+.22*Math.sin(5*time)
   const color=evict?'#ff3a63':'#16f6e1'
   glow(c,0,0,.63,color+'73')

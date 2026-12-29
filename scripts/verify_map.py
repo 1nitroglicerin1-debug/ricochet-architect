@@ -99,6 +99,11 @@ def atlas(browser, url, out, errors):
                 page.mouse.move(0,0)
                 page.screenshot(path=out/('map_mobile.png' if w==360 else 'map_desktop.png'))
             assert page.locator('.atlas nav button').count()==8
+            assert page.locator('#daily strong').inner_text()=='!'
+            click('#styles')
+            assert page.locator('canvas[data-trail]').count()==5
+            layout(page)
+            click('#closeStyles')
             for chapter in range(1,9):
                 click(f'button[data-chapter="{chapter}"]')
                 assert page.locator('button[data-level]').count()==8
@@ -123,6 +128,94 @@ def atlas(browser, url, out, errors):
             assert not errors,errors
             page.context.close()
         print(f'PASS map {w}x{h} RU/EN/TR 8 chapters, API, launch, overflow=0',flush=True)
+
+
+def meta(browser,url,errors):
+    # A legacy, partially completed campaign. Earn a style, then exercise the
+    # alternate unlock, a rejected reward, F5 and a full daily solution.
+    page,old=open_game(browser,url,360,580,'tr',13,errors)
+    tap=page.tap
+
+    def menu():
+        tap('#pause')
+        tap('#map')
+        layout(page)
+        tap('#styles')
+        layout(page)
+        assert page.locator('[data-trail]').count()==5
+
+    def reload():
+        page.wait_for_load_state('networkidle')
+        page.reload()
+        page.wait_for_function('!!window.events?.game_api_pause')
+
+    menu()
+    tap('[data-style="comet"] button')
+    assert page.evaluate(SAVE+'.orbStyle')=='comet'
+    page.evaluate('window.rejectReward=true')
+    tap('#unlockSolar')
+    assert page.evaluate(SAVE+'.prismAdViews')==0
+    page.evaluate('window.rejectReward=false')
+    tap('#unlockSolar')
+    assert '1/2' in page.locator('#unlockSolar').inner_text()
+    reload()
+    menu()
+    assert page.locator('[data-style="comet"].equipped').count()==1
+    assert '1/2' in page.locator('#unlockSolar').inner_text()
+    tap('#unlockSolar')
+    assert page.evaluate(SAVE+'.prismAdViews')==2
+    assert page.evaluate(SAVE+'.orbStyle')=='solar'
+    assert page.locator('#unlockSolar').count()==0
+    tap('#closeStyles')
+    date=page.locator('#daily small').inner_text()
+    assert page.locator('#daily strong').inner_text()=='!'
+    tap('#daily')
+    page.wait_for_selector('#arena[data-level="daily"]')
+    layout(page)
+    assert page.evaluate('log.start===log.stop+1')
+    angles=page.evaluate("""async date=>{
+      const {generateDaily}=await import('./src/core/daily.mjs?v=16')
+      return generateDaily(date).solution
+    }""",date)
+    for i,angle in enumerate(angles):
+        tap('#hint')
+        page.wait_for_selector('#arena[data-hint="true"]')
+        page.wait_for_function('a=>Math.abs(window.barrel-a)<1e-8',arg=angle)
+        tap('#fire')
+        page.wait_for_selector('#arena[data-flight="false"]')
+        run=page.evaluate(SAVE+'.dailyRun')
+        assert abs(math.degrees(run['shots'][-1]['angle'])-angle)<1e-8
+        if not i:
+            reload()
+            assert page.evaluate(SAVE+'.dailyRun')==run
+            assert page.evaluate(SAVE+'.orbStyle')=='solar'
+            page.wait_for_selector('#arena[data-level="daily"]')
+    page.wait_for_selector('.streaks')
+    assert page.evaluate('log.start===log.stop')
+    layout(page)
+    save=page.evaluate(SAVE)
+    assert save['dailyCompletedDate']==date
+    assert save['dailyStreak']==save['dailyBestStreak']==save['dailyTotalSolved']==1
+    assert save['stars'][:32]==old['stars'] and save['unlockedLevel']==old['unlockedLevel']
+    assert save['endlessBestWave']==0 and not save['endlessRun']
+    tap('#map')
+    assert page.evaluate('log.ads')==0
+    assert page.locator('#daily strong').inner_text()=='✓ 1'
+    layout(page)
+    reload()
+    page.wait_for_selector('.streaks')
+    assert page.evaluate(SAVE+'.dailyTotalSolved')==1
+    assert page.evaluate('log.start===log.stop')
+    page.evaluate('shift+=91000')
+    tap('#map')
+    assert page.evaluate('log.ads')==1
+    tap('button[data-level="13"]')
+    assert page.evaluate('log.ads')==1
+    assert page.evaluate(SAVE+'.dailyRun') is None
+    page.wait_for_load_state('networkidle')
+    page.context.close()
+    assert not errors,errors
+    print('PASS Daily, 0° drift, streak, F5, styles, rejected ad, 2 rewards, cooldowns, campaign unchanged',flush=True)
 
 
 def endless(browser,url,errors):
@@ -164,7 +257,7 @@ def endless(browser,url,errors):
     for wave in (1,2):
         page.wait_for_selector(f'#arena[data-wave="{wave}"]')
         route=page.evaluate("""async run=>{
-          const {generateWave}=await import('./src/core/endless.mjs?v=15')
+          const {generateWave}=await import('./src/core/endless.mjs?v=16')
           return generateWave(run.seed,run.wave).solution
         }""",page.evaluate(SAVE+'.endlessRun'))
         for i,a in enumerate(route):

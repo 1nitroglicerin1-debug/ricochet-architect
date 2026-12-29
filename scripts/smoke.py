@@ -472,6 +472,8 @@ def test_build(root, out):
             assert decoded == FILES and len(decoded) == 112
             print('PASS 112/112 WebP, portrait and landscape backgrounds')
             print('PASS 15/15 language layouts + 360x580, 8 chapters')
+            from verify_map import meta
+            meta(browser, f'http://127.0.0.1:{server.server_port}/', [])
             legacy_campaign(browser, f'http://127.0.0.1:{server.server_port}/')
             offline(browser, f'http://127.0.0.1:{server.server_port}/')
             browser.close()

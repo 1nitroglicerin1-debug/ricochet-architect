@@ -5,6 +5,9 @@ import { initialState, simulateShot, exposedFaces } from '../src/core/sim.mjs'
 import { MAX_BOUNCES, EPS, RAD, cannonX, cannonY, cannonClear } from '../src/core/constants.mjs'
 import { stateKey } from '../src/core/solver.mjs'
 import { parse, levels } from '../src/core/levels.mjs'
+import { dailySeed, generateDaily, completeDaily, currentStreak } from '../src/core/daily.mjs'
+import { styles, styleUnlocked } from '../src/core/styles.mjs'
+import { readSave } from '../src/sdk/yandex.js'
 import { Playback } from '../src/render/playback.js'
 import { Sound } from '../src/audio/sound.js'
 import { Effects } from '../src/render/effects.js'
@@ -432,4 +435,60 @@ test('normal sparks, directional shake and one transient chain banner',()=>{
   assert.deepEqual(fx.offset(),[0,0])
   for(let n=0;n<11;n++)fx.advance(.05)
   assert.equal(fx.active,false)
+})
+
+test('UTC seed, leap dates and no Endless identity on a daily board',()=>{
+  assert.equal(dailySeed('2028-02-29'),20280229)
+  assert.throws(()=>dailySeed('2027-02-29'),RangeError)
+  const daily=generateDaily('2028-03-01')
+  assert.deepEqual(daily,generateDaily('2028-03-01'))
+  assert.equal(daily.wave,undefined)
+  assert.equal(daily.chapterId,'sunken')
+})
+
+test('daily series counts distinct days across UTC year boundaries and resets after a gap',()=>{
+  const save={dailyBestStreak:0,dailyTotalSolved:0}
+  for(const date of ['2026-12-31','2027-01-01','2027-01-01','2026-12-30'])completeDaily(save,date)
+  assert.equal(save.dailyStreak,2)
+  assert.equal(currentStreak(save,'2027-01-03'),0)
+  completeDaily(save,'2027-01-03')
+  assert.deepEqual(save,{dailyCompletedDate:'2027-01-03',dailyStreak:1,dailyBestStreak:2,dailyTotalSolved:3})
+})
+
+test('old saves keep campaign, stock and Endless while migrating daily and style fields',()=>{
+  const old={stars:[3,2],unlockedLevel:3,stock:1,language:'tr',userMute:true,
+    endlessRun:{seed:821,wave:5,generator:2,shots:[],continued:false}}
+  const original=globalThis.localStorage
+  globalThis.localStorage={getItem:()=>JSON.stringify(old)}
+  try{
+    const s=readSave()
+    assert.deepEqual(s.endlessRun,old.endlessRun)
+    assert.deepEqual(s.stars.slice(0,2),old.stars)
+    for(const k of ['stock','language','userMute','unlockedLevel'])assert.equal(s[k],old[k])
+    assert.equal(s.dailyCompletedDate,null)
+    assert.equal(s.orbStyle,'classic')
+    for(const k of ['dailyStreak','dailyBestStreak','dailyTotalSolved','prismAdViews'])assert.equal(s[k],0)
+    old.orbStyle='solar'
+    old.prismAdViews=1
+    assert.equal(readSave().orbStyle,'classic')
+    old.prismAdViews=2
+    assert.equal(readSave().orbStyle,'solar')
+  }finally{
+    if(original===undefined)delete globalThis.localStorage
+    else globalThis.localStorage=original
+  }
+})
+
+test('styles unlock by earned stars or two rewarded views for solar only',()=>{
+  assert.deepEqual(styles.map(s=>s.cost),[0,24,64,120,168])
+  for(const {id,cost} of styles){
+    const save={stars:[cost],prismAdViews:0}
+    assert.ok(styleUnlocked(save,id))
+    if(cost){
+      save.stars=[cost-1]
+      assert.equal(styleUnlocked(save,id),false)
+      save.prismAdViews=2
+      assert.equal(styleUnlocked(save,id),id==='solar')
+    }
+  }
 })
