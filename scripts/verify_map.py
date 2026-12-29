@@ -91,14 +91,15 @@ def atlas(browser, url, out, errors):
             click('#pause')
             click('#map')
             assert page.evaluate('log.start===log.stop && log.start===1')
-            assert page.locator('.atlas header b').inner_text()==f"{sum(old['stars'])} / 96"
+            assert page.locator('.atlas header b').inner_text()==f"{sum(old['stars'])} / 192"
             assert page.locator('.atlas nav small').first.inner_text()==f"{sum(old['stars'][:8])} / 24"
             assert page.locator('.map-field .trail path').count()>=1
             if out and lang=='ru' and h in (720,640):
                 page.wait_for_function("document.querySelector('.map-field>canvas').width>300")
                 page.mouse.move(0,0)
                 page.screenshot(path=out/('map_mobile.png' if w==360 else 'map_desktop.png'))
-            for chapter in range(1,5):
+            assert page.locator('.atlas nav button').count()==8
+            for chapter in range(1,9):
                 click(f'button[data-chapter="{chapter}"]')
                 assert page.locator('button[data-level]').count()==8
                 for n in range(8*chapter-7,8*chapter+1):
@@ -121,7 +122,7 @@ def atlas(browser, url, out, errors):
             layout(page)
             assert not errors,errors
             page.context.close()
-        print(f'PASS map {w}x{h} RU/EN/TR 4 chapters, API, launch, overflow=0',flush=True)
+        print(f'PASS map {w}x{h} RU/EN/TR 8 chapters, API, launch, overflow=0',flush=True)
 
 
 def endless(browser,url,errors):
@@ -163,7 +164,7 @@ def endless(browser,url,errors):
     for wave in (1,2):
         page.wait_for_selector(f'#arena[data-wave="{wave}"]')
         route=page.evaluate("""async run=>{
-          const {generateWave}=await import('./src/core/endless.mjs?v=13')
+          const {generateWave}=await import('./src/core/endless.mjs?v=14')
           return generateWave(run.seed,run.wave).solution
         }""",page.evaluate(SAVE+'.endlessRun'))
         for i,a in enumerate(route):

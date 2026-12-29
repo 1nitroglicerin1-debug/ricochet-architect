@@ -1,7 +1,7 @@
-import { oval,rect,poly,grad,glow,seedRandom,spark } from './draw.js?v=13'
-import { nineSlice } from './assets.js?v=13'
-import { exposedFaces,polygon,direction,activeBarrier,devices } from '../core/sim.mjs?v=13'
-import { WIDTH,HEIGHT,cannonX,cannonY,RADIUS,RAD } from '../core/constants.mjs?v=13'
+import { oval,rect,poly,grad,glow,seedRandom,spark } from './draw.js?v=14'
+import { nineSlice } from './assets.js?v=14'
+import { exposedFaces,polygon,direction,activeBarrier,devices } from '../core/sim.mjs?v=14'
+import { WIDTH,HEIGHT,cannonX,cannonY,RADIUS,RAD } from '../core/constants.mjs?v=14'
 
 const ink='#0b2431', gold=['#fff5b0','#ffbe32','#ac5719']
 function jewel(c,x,y,size,color) {
@@ -417,16 +417,52 @@ function slate(c,stone) {
 }
 
 function brass(c,stone) {
-  c.fillStyle=grad(c,0,HEIGHT,stone.face); c.fillRect(0,0,WIDTH,HEIGHT)
-  for(let y=0;y<HEIGHT;y++)for(let x=0;x<WIDTH;x++){
-    rect(c,x+.024,y+.014,.952,.972,.091,grad(c,y,1,stone.face),stone.bevel[3],.048)
-    rect(c,x+.08,y+.065,.84,.83,.08,grad(c,y,.87,['#918889','#4c494f','#67595a','#312c34']),gold[1],.028)
-    for(const u of [.15,.85])for(const v of [.15,.77])rivet(c,x+u,y+v,.056,gold)
-    for(let j=0;j<3;j++){
-      const v=y+.32+j*.124
-      rect(c,x+.25,v,.5,.067,.033,'#32282a','#bc9a6f',.012)
+  const rand=seedRandom(728)
+  c.fillStyle=stone.bevel[3];c.fillRect(0,0,WIDTH,HEIGHT)
+  for(let y=-.32;y<HEIGHT;){
+    const h=1.1+rand()*.65
+    for(let x=-rand()*1.5;x<WIDTH;){
+      const w=1.48+1.36*rand(), cut=.09+.16*rand()
+      c.save(); c.translate(x,y)
+      const plate=[.02,cut,cut,.02,w-.1,.02,w-.02,.11,w-.02,h-cut,w-cut,h-.02,.08,h-.02,.02,h-.08]
+      const steel=rand()<.64
+      poly(c,plate,grad(c,0,h,steel?['#978d7f','#615e60','#4a454b']:stone.face),'#be8547',.048)
+      c.clip()
+      poly(c,[0,h,.045,.055,w,.055],null,'#ffe4a3aa',.035)
+      poly(c,[.06,h-.06,w-.06,h-.06,w-.06,.04],null,'#35202599',.042)
+      for(let j=0;j<4;j++)glow(c,rand()*w,rand()*h,.32+rand()*.5,j%2?'#e7aa6238':'#47887e52')
+      for(const a of [.18,w-.18])for(const b of [.18,h-.18])rivet(c,a,b,.065,gold)
+      c.restore()
+      x+=w
+    }
+    y+=h
+  }
+}
+
+// The floor is baked into the static surface, using a fixed world-space seed.
+function paving(c,id) {
+  const rnd=seedRandom(152), metal=id==='clockwork', marble=id==='crystal'
+  c.save()
+  c.beginPath();c.rect(0,0,WIDTH,HEIGHT);c.clip()
+  c.globalAlpha=.68
+  for(let row=0;row<HEIGHT;row++){
+    const step=metal?2:1, offset=metal && row%2?-1:0
+    for(let x=offset;x<WIDTH;x+=step){
+      const r=metal?.064:marble?.11:.14+rnd()*.1
+      rect(c,x+.022,row+.018,step-.044,.962,r,rnd()<.48?'#ffffff0d':'#2e16330a','#3e253719',.034)
+      rect(c,x+.057,row+.052,step-.114,.9,r,null,'#fff6c521',.028)
+      if(marble && rnd()>.46){
+        const y=row+.42+.29*rnd()
+        poly(c,[x+.06,y+.22,x+.42,y,x+.53,y-.015,x+.91,y-.29],null,'#fff8ff26',.024)
+      }else if(metal){
+        for(const a of [.14,step-.14])oval(c,x+a,row+.14,.035,.035,'#472e2c29')
+      }else if(!marble && rnd()>.36){
+        const y=row+.2+.5*rnd()
+        poly(c,[x+.16,y,x+.37,y-.046,x+.65,y-.027,x+.26,y+.028],'#fff4cd13')
+      }
     }
   }
+  c.restore()
 }
 
 function walls(c,{tiles,chapterId:id},faces,p,mirror) {
@@ -474,6 +510,7 @@ export function surface(c,state,p,assets) {
   } else frame(c,p)
   c.fillStyle=grad(c,0,HEIGHT,p.floor)
   c.fillRect(0,0,WIDTH,HEIGHT)
+  if(['sunken','mushroom','crystal','clockwork'].includes(id))paving(c,id)
   const floors=['a','b'].map(k=>assets.get('tiles/'+id+'_floor_'+k))
   if(floors.every(Boolean)){
     c.save()
@@ -539,11 +576,69 @@ export function prism(c,item,ghost,evict,time) {
   c.restore()
 }
 
-// Ratios measured from the top of the cropped barrels to their axle and bore.
+// The pivot and bore are fractions of the uncanted barrel's cropped height.
 const axle={forest:.65,lava:.55,glacier:.53,desert:.70,sunken:.772,mushroom:.77,crystal:.78,clockwork:.773}
-const barrelHeight={forest:1.5,lava:1.36,glacier:1.34,desert:1.47,sunken:1.348,mushroom:1.35,crystal:1.334,clockwork:1.345}
-export const muzzle=id=>barrelHeight[id]*(axle[id]-.08)
-export function cannon(c,id,p,assets,angle,kick,superBall) {
+const barrelHeight={forest:1.5,lava:1.36,glacier:1.34,desert:1.47,sunken:1.53,mushroom:1.54,crystal:1.52,clockwork:1.53}
+const bore={sunken:.061,mushroom:.067,crystal:.082,clockwork:.068}
+export const muzzle=id=>barrelHeight[id]*(axle[id]-(bore[id] ?? .08))
+
+const barrelMasks=new WeakMap()
+function barrelMask(img){
+  if(barrelMasks.has(img))return barrelMasks.get(img)
+  const mask=document.createElement('canvas')
+  mask.width=img.width+24;mask.height=img.height+24
+  const g=mask.getContext('2d')
+  for(let j=0;j<12;j++){
+    const a=j*Math.PI/6
+    g.drawImage(img,12+4*Math.cos(a),12+4*Math.sin(a))
+  }
+  g.globalCompositeOperation='source-in';g.fillStyle='#160f20'
+  g.fillRect(0,0,mask.width,mask.height)
+  barrelMasks.set(img,mask)
+  return mask
+}
+
+function protractor(c,p,aiming){
+  c.save()
+  c.globalAlpha=aiming?.98:.74
+  c.beginPath();c.arc(0,0,.79,Math.PI,2*Math.PI)
+  c.lineWidth=.043;c.strokeStyle='#25182993';c.stroke()
+  c.lineWidth=.018;c.strokeStyle=p.metal[0];c.stroke()
+  for(let deg=0;deg<=180;deg+=15){
+    const x=Math.cos(deg*RAD),y=-Math.sin(deg*RAD),r=deg%45?.848:.897
+    const line=[x*.758,y*.758,x*r,y*r]
+    poly(c,line,null,'#261e2b',.046)
+    poly(c,line,null,deg%45?p.metal[0]:'#fff9c7',.023)
+  }
+  c.restore()
+}
+
+function charge(c,beam,time,aiming,superBall,age){
+  const flying=age!==undefined, pulse=.94+.06*Math.sin(time*4)
+  const color=superBall?'#30ffc1':beam
+  const r=pulse*(flying?.045:aiming?.123:.096)
+  glow(c,0,0,r*3.7,color+'e0')
+  oval(c,0,0,r,r*.79,color,superBall?'#ffda56':'#fff8c6',.018)
+  oval(c,-r*.12,-r*.11,r*.62,r*.48,'#fffcef')
+  if(superBall && !flying){
+    for(let i=0;i<3;i++){
+      const a=i*2*Math.PI/3+time*3
+      spark(c,.22*Math.cos(a),.145*Math.sin(a),.063,'#ffe471')
+    }
+  }
+  if(age<.105){
+    const f=age/.105
+    c.globalAlpha=1-f
+    glow(c,0,-.12,.66,'#ffb62bec')
+    spark(c,0,-.16,.46,'#fff8ab')
+    for(let i=0;i<6;i++){
+      const a=(i-2.5)*.24, d=.13+f*(.58+i%3*.18)
+      spark(c,d*Math.sin(a),-d*Math.cos(a),.072,i%2?color:'#fff8ca')
+    }
+  }
+}
+
+export function cannon(c,id,p,assets,angle,kick,superBall,time,aiming,age) {
   c.save(); c.translate(cannonX,cannonY)
   const [hi,mid,lo]=superBall?['#ffebff','#c979ff','#631abf']:p.gun
   const base=assets.get('cannons/base_'+id),barrel=assets.get('cannons/barrel_'+id)
@@ -559,21 +654,33 @@ export function cannon(c,id,p,assets,angle,kick,superBall) {
   for(const x of [-.72,.72]){
     oval(c,x,.06,.055,.055,grad(c,0,.11,p.metal),p.metal[2],.017)
   }
-  oval(c,0,0,.59,.59,ink,superBall?'#efaaff':p.frame[0],.028)
+  oval(c,0,0,.59,.59,ink,superBall?'#53ffd4':p.frame[0],.028)
   if(!base){
     rect(c,-.69,.13,1.38,.35,.13,grad(c,.13,.35,[mid,lo]),ink,.06)
     oval(c,0,.06,.612,.386,lo,ink,.064)
     oval(c,0,-.025,.61,.35,mid,hi,.045)
     oval(c,0,-.044,.48,.26,'#49272e',ink,.037)
     for(const x of [-.54,.54])oval(c,x,.32,.053,.053,hi)
-  } else c.drawImage(base,-.655,-.655,1.31,1.31)
+  } else {
+    c.drawImage(base,-.57,-.57,1.14,1.14)
+    const shade=c.createRadialGradient(0,0,0,0,0,.57)
+    shade.addColorStop(0,'#100d1859');shade.addColorStop(.7,'#100b184d');shade.addColorStop(1,'#100b181c')
+    oval(c,0,0,.57,.57,shade)
+    oval(c,0,0,.33,.33,'#171423',p.metal[2],.046)
+    oval(c,0,0,.29,.29,'#090918',p.metal[0]+'72',.02)
+  }
+  protractor(c,p,aiming)
   c.save(); c.rotate(Math.PI/2-angle); c.translate(0,kick)
   if(barrel){
     const pivot=axle[id], height=barrelHeight[id]
     const width=height*barrel.width/barrel.height
+    const pad=12*height/barrel.height, u=Math.hypot(c.getTransform().a,c.getTransform().b)
+    c.save()
+    c.shadowBlur=.075*u; c.shadowColor='#130e1bd9'
+    c.shadowOffsetX=.061*u; c.shadowOffsetY=.092*u
+    c.drawImage(barrelMask(barrel),-width/2-pad,-height*pivot-pad,width+pad*2,height+pad*2)
+    c.restore()
     c.drawImage(barrel,-width/2,-height*pivot,width,height)
-    glow(c,0,-muzzle(id),superBall?.52:.22,superBall?'#e55effcc':p.beam+'9c')
-    oval(c,0,-muzzle(id),.064,.035,'#fffada')
   }
   else {
     const metal=c.createLinearGradient(-.36,0,.36,0)
@@ -586,6 +693,12 @@ export function cannon(c,id,p,assets,angle,kick,superBall) {
     jewel(c,0,-.02,.19,superBall?'#e095ff':'#27efcb')
     if(superBall)glow(c,0,-.9,.7,'#e55effa1')
   }
+  c.save();c.translate(0,-(barrel?muzzle(id):.915))
+  charge(c,p.beam,time,aiming,superBall,age)
+  c.restore(); c.translate(0,-kick)
+  const cursor=Math.min(.83,muzzle(id)-.15)
+  c.translate(0,-cursor)
+  poly(c,[-.097,.12,0,0,.097,.12,0,.094],superBall?'#59ffb8':'#ffe66a',ink,.026)
   c.restore(); c.restore()
 }
 
@@ -726,6 +839,23 @@ function device(c,i,img,tick,motion) {
   if(type==='anemone_bumper')c.scale(1+.15*motion,1-.23*motion)
   if(img)c.drawImage(img,-width/2,-height/2,width,height)
   else rect(c,-width/2,-height/2,width,height,.12,'#653c28','#ffdf77',.04)
+  if(type==='oneway_gate'){
+    // Local north is always the pass direction.
+    rect(c,-.38,-.2,.76,.062,.025,grad(c,-.2,.062,['#412320','#c08b49','#452729']),ink,.016)
+    for(const x of [-.21,0,.21]){
+      const arrow=[x-.076,.066,x,-.037,x+.076,.066]
+      poly(c,arrow,null,'#14283a',.106)
+      poly(c,arrow,null,'#fff688',.055)
+    }
+  }
+  if(type==='phase_barrier' && !activeBarrier(i,tick)){
+    c.globalAlpha=1
+    c.setLineDash([.085,.073])
+    rect(c,-.44,-.145,.88,.29,.045,null,'#392854',.052)
+    rect(c,-.44,-.145,.88,.29,.045,null,'#f3d9ff',.021)
+    c.setLineDash([])
+    for(const x of [-.42,.42])for(const y of [-.15,.15])jewel(c,x,y,.062,'#cf88ed')
+  }
 }
 
 export function entity(c,i,id,assets,time,reaction,unit,txt,tick,motion=0) {
@@ -759,7 +889,10 @@ export function entity(c,i,id,assets,time,reaction,unit,txt,tick,motion=0) {
     } else {c.translate(0,.04);c.scale(.83,.9);slime(c,id,t)}
     c.restore()
     if(i.shieldDir!=null)ward(c,i,blocked)
-    if(i.trait==='splitter')jewel(c,.29,-.29,.109,'#ac89ff')
+    if(i.trait==='splitter'){
+      jewel(c,.29,-.29,.138,'#9956ff')
+      spark(c,.3,-.31,.058,'#fff')
+    }
     if(n>1)medallion(c,n)
   } else if(devices.includes(i.type)){
     device(c,i,img,tick,motion)

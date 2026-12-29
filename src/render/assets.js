@@ -1,8 +1,8 @@
-import { CHAPTERS, WIDTH, HEIGHT } from '../core/constants.mjs?v=13'
+import { CHAPTERS, WIDTH, HEIGHT } from '../core/constants.mjs?v=14'
 
-import { devices } from '../core/sim.mjs?v=13'
+import { devices } from '../core/sim.mjs?v=14'
 
-export const newBiomes=['sunken','mushroom','crystal','clockwork']
+const newBiomes=CHAPTERS.slice(4)
 const ui=['btn_undo','btn_hint','btn_super','btn_restart','btn_pause','star_full','star_empty','ad_badge'].map(k=>'ui/'+k)
 const objects=['bomb','fragile_block','energy_orb','portal_a','portal_b','ice_mirror',...devices]
 export const projectile=id=>id==='desert'?'orb_icon':'orb_icon_'+id
@@ -10,14 +10,14 @@ const chapter=id=>[
   'ui/'+projectile(id),...(id==='lava'?['tiles/lava_wall_alt']:[]),
   'frames/frame_'+id,'cannons/barrel_'+id,'cannons/base_'+id,
   ...[1,2,3].map(n=>'mobs/'+id+'_'+n),
-  ...(CHAPTERS.includes(id)?['floor_a','floor_b','wall','wedge'].map(k=>'tiles/'+id+'_'+k):[])
+  ...(!newBiomes.includes(id)?['floor_a','floor_b','wall','wedge'].map(k=>'tiles/'+id+'_'+k):[])
 ]
 export const manifest=[
   ...ui,...objects.map(k=>'objects/'+k),'tiles/obsidian_wall',
-  ...[...CHAPTERS,...newBiomes].flatMap(id=>[...chapter(id),'bg/bg_'+id,'bg/bg_'+id+'_mobile'])
+  ...CHAPTERS.flatMap(id=>[...chapter(id),'bg/bg_'+id,'bg/bg_'+id+'_mobile'])
 ].map(key=>key+'.webp')
 
-export const assetVersion=13
+export const assetVersion=14
 const root = new URL('../../assets/',import.meta.url)
 async function readManifest() {
   try {

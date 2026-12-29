@@ -1,14 +1,14 @@
-import { RAD, MIN_ANGLE, MAX_ANGLE } from './core/constants.mjs?v=13'
-import { levels } from './core/levels.mjs?v=13'
-import { initialState, simulateShot, isMob } from './core/sim.mjs?v=13'
-import { endlessUnlocked, generateWave, newRun, nextWave } from './core/endless.mjs?v=13'
-import { Platform, readSave, writeSave } from './sdk/yandex.js?v=13'
-import { Sound } from './audio/sound.js?v=13'
-import { AssetManager } from './render/assets.js?v=13'
-import { Renderer } from './render/renderer.js?v=13'
-import { Hud } from './ui/hud.js?v=13'
-import { translate, languages } from './ui/i18n.js?v=13'
-import { requestAngle } from './ui/hint.js?v=13'
+import { RAD, MIN_ANGLE, MAX_ANGLE } from './core/constants.mjs?v=14'
+import { levels } from './core/levels.mjs?v=14'
+import { initialState, simulateShot, isMob } from './core/sim.mjs?v=14'
+import { endlessUnlocked, generateWave, newRun, nextWave } from './core/endless.mjs?v=14'
+import { Platform, readSave, writeSave } from './sdk/yandex.js?v=14'
+import { Sound } from './audio/sound.js?v=14'
+import { AssetManager } from './render/assets.js?v=14'
+import { Renderer } from './render/renderer.js?v=14'
+import { Hud } from './ui/hud.js?v=14'
+import { translate, languages } from './ui/i18n.js?v=14'
+import { requestAngle } from './ui/hint.js?v=14'
 
 const canvas=document.querySelector('#arena')
 const assets=new AssetManager(),sound=new Sound(),sdk=new Platform(),save=readSave()
@@ -130,7 +130,7 @@ function enter(id){
 }
 function startRun(run=newRun(crypto.getRandomValues(new Uint32Array(1))[0])){
   history.length=0
-  let state=initialState(generateWave(run.seed,run.wave))
+  let state=initialState(generateWave(run.seed,run.wave,run.generator))
   // Replay inputs instead of trusting a serialized board or collision state.
   if(run.continued)state.balls++
   for(const {angle,superBall} of run.shots){
@@ -274,7 +274,7 @@ function fire(shot){
   if(state.wave)save.endlessRun.shots.push({angle:shot.events[0].angleRad,superBall})
   if(state.wave || superBall)writeSave(save)
   model.state={...state,balls:state.balls-1}
-  model.flight={shot,distance:0,index:0,freeze:0}
+  model.flight={shot,age:0,distance:0,index:0,freeze:0}
   model.aim=model.guide=model.hint=null
   refresh()
 }
@@ -283,7 +283,7 @@ function beginVictory(s){
   if(s.wave)recordWave(s.wave)
   else {
     save.stars[s.id-1]=Math.max(save.stars[s.id-1],3-Math.max(0,s.maxBalls-s.balls-s.par))
-    save.unlockedLevel=Math.max(save.unlockedLevel,Math.min(32,s.id+1))
+    save.unlockedLevel=Math.max(save.unlockedLevel,Math.min(levels.length,s.id+1))
   }
   writeSave(save)
   refresh()
@@ -302,6 +302,7 @@ function settleVictory(dt){
 }
 function play(dt){
   const f=model.flight
+  f.age+=dt
   if(f.freeze>0){f.freeze-=dt;return}
   f.distance+=dt*18
   const events=f.shot.events

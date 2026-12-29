@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { generateWave, fallbackWave, endlessUnlocked, waveHint } from '../src/core/endless.mjs'
-import { initialState, simulateShot, exposedFaces, isMob } from '../src/core/sim.mjs'
+import { initialState, simulateShot, exposedFaces, isMob, devices } from '../src/core/sim.mjs'
 import { CHAPTERS, MIN_ANGLE, MAX_ANGLE, RAD } from '../src/core/constants.mjs'
-import { Platform } from '../src/sdk/yandex.js'
+import { Platform, readSave } from '../src/sdk/yandex.js'
 import { translate } from '../src/ui/i18n.js'
 
 assert.equal(endlessUnlocked({unlockedLevel:3}),false)
@@ -15,7 +15,7 @@ function check(level){
   assert.ok(cells.every(i=>i.x>=0 && i.x<7 && i.y>=0 && i.y<8))
   assert.ok(level.items.some(isMob))
   for(const kind of ['wall','wedge','bomb'])assert.ok(cells.some(i=>i.type===kind))
-  assert.equal(level.chapterId,CHAPTERS[(level.wave-1)%4])
+  assert.equal(level.chapterId,CHAPTERS[(level.wave-1)%CHAPTERS.length])
   assert.equal(level.solution[0],level.hintAngle)
   assert.ok(level.solution.length<level.maxBalls)
   let state=initialState(level)
@@ -35,7 +35,7 @@ function check(level){
   assert.ok(!state.items.some(isMob))
 }
 
-const times=[], boards=new Set()
+const times=[], boards=new Set(), biomes=new Set(), mechanics=new Set()
 let portals=0, mirrors=0
 for(const seed of [0x23456789,0xdeadbeef]){
   for(let wave=1;wave<=50;wave++){
@@ -44,6 +44,13 @@ for(const seed of [0x23456789,0xdeadbeef]){
     times.push(performance.now()-start)
     assert.deepEqual(generateWave(seed,wave),level)
     check(level)
+    biomes.add(level.chapterId)
+    for(const i of level.items){
+      mechanics.add(i.type)
+      if(i.trait)mechanics.add(i.trait)
+      if(i.shieldDir)mechanics.add('shield')
+      if(i.linkId)mechanics.add('twins')
+    }
     boards.add(JSON.stringify([level.tiles,level.items]))
     if(exposedFaces(level.tiles).some(f=>f.ice))mirrors++
     const pair=level.items.filter(i=>i.type.startsWith('portal_'))
@@ -53,12 +60,29 @@ for(const seed of [0x23456789,0xdeadbeef]){
     }
   }
 }
+console.log('biomes',biomes.size,'mechanics',[...mechanics].join(','),'distinct',boards.size,'portals',portals,'mirrors',mirrors)
+assert.equal(biomes.size,8)
+for(const name of [...devices,'volatile','splitter','twins','shield'])assert.ok(mechanics.has(name),name)
 assert.ok(boards.size>90 && portals>40 && mirrors>70)
 const avg=times.reduce((a,b)=>a+b)/times.length,max=Math.max(...times)
+assert.ok(max<40,'maximum generation time '+max+' ms')
 console.log('PASS 100/100, corner-grazing=0, distinct='+boards.size,'portals='+portals,'mirrors='+mirrors,
   'avg='+avg.toFixed(3)+'ms','max='+max.toFixed(3)+'ms')
-assert.ok(max<40)
 check(fallbackWave(50))
+
+// Saves predating the eight-biome rotation must replay the original wave.
+const legacy={unlockedLevel:32,stars:Array(32).fill(3),playingEndless:true,
+  endlessRun:{seed:821,wave:5,shots:[]}}
+globalThis.localStorage={getItem:()=>JSON.stringify(legacy)}
+const save=readSave()
+assert.equal(save.stars.length,64)
+assert.equal(save.unlockedLevel,33)
+assert.equal(save.endlessRun.generator,1)
+assert.equal(generateWave(821,5,save.endlessRun.generator).chapterId,'forest')
+assert.equal(generateWave(821,5).chapterId,'sunken')
+legacy.stars[31]=0
+assert.equal(readSave().unlockedLevel,32)
+delete globalThis.localStorage
 
 const sdk=new Platform()
 assert.equal(await sdk.submitEndless(1),false)
@@ -71,4 +95,24 @@ assert.equal(await sdk.submitEndless(2),true)
 sdk.sdk.leaderboards.setScore=async()=>{throw Error('offline')}
 assert.equal(await sdk.submitEndless(3),false)
 assert.deepEqual(calls,[['endless',2]])
-console.log('PASS fallback, unlock, EN/TR, leaderboard authorization and errors')
+const banner=[],pauses=[],events={},timeouts=[]
+sdk.sdk={on(key,fn){events[key]=fn},adv:{
+  getBannerAdvStatus:async()=>({}),showBannerAdv(){banner.push(true)},hideBannerAdv(){banner.push(false)},
+  showFullscreenAdv(){},showRewardedVideo(){}
+}}
+sdk.onPlatformPause=value=>pauses.push(value)
+sdk.bindPlatformEvents(sdk.sdk)
+events.game_api_pause()
+events.game_api_resume()
+assert.deepEqual(pauses,[true,false])
+await sdk.showBanner()
+await sdk.hideBanner()
+assert.deepEqual(banner,[true,false])
+const timer=globalThis.setTimeout
+try{
+  globalThis.setTimeout=(fn,delay)=>{timeouts.push(delay);queueMicrotask(fn)}
+  assert.equal(await sdk.fullscreen(),false)
+  assert.equal(await sdk.reward(),false)
+  assert.deepEqual(timeouts,[45000,90000])
+}finally{globalThis.setTimeout=timer}
+console.log('PASS fallback, legacy save, unlock, EN/TR, leaderboard, sticky, pause and watchdogs')

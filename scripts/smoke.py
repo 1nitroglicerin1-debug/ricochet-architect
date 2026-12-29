@@ -8,13 +8,14 @@ from pathlib import Path
 import tempfile
 import threading
 import time
+from zipfile import ZipFile
 from urllib.parse import urlparse
 
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = set(json.loads((ROOT / 'assets/manifest.json').read_text())['files'])
-BIOMES = ['forest', 'lava', 'glacier', 'desert']
+BIOMES = ['forest', 'lava', 'glacier', 'desert', 'sunken', 'mushroom', 'crystal', 'clockwork']
 MOCK = b"""
 window.sdkTime=performance.now()
 window.counts={ready:0,start:0,stop:0,ad:0}
@@ -63,10 +64,9 @@ def smoke(browser, url, w, h, out):
     page.on('requestfailed', lambda r: errors.append(r.url))
     page.on('request', lambda r: requests.append(r.url))
     page.on('response', lambda r: errors.append(str(r.status)+' '+r.url) if r.status >= 400 else None)
-    page.add_init_script("localStorage.setItem('ricochet-architect', JSON.stringify({unlockedLevel:32}))")
+    page.add_init_script("localStorage.setItem('ricochet-architect', JSON.stringify({unlockedLevel:64}))")
     page.add_init_script("""
       window.decoded = new Set()
-      window.loadedImages = new Map()
       window.decoding = 0
       const decode = Image.prototype.decode
       Image.prototype.decode = async function(){
@@ -75,7 +75,6 @@ def smoke(browser, url, w, h, out):
           await decode.call(this)
           const file=new URL(this.src).pathname.slice('/assets/'.length)
           decoded.add(file)
-          loadedImages.set(file.slice(0,-5),this)
         } finally {
           window.decoding--
         }
@@ -314,24 +313,26 @@ def smoke(browser, url, w, h, out):
         assert page.evaluate('document.documentElement.lang') == lang
         layout()
     click('resume')
-    for n in [9, 10, 12, 16, 17, 19, 20, 24, 25, 29, 32, 1]:
+    for n in [9, 10, 12, 16, 17, 19, 20, 24, 25, 29, 32, 33, 35, 41, 43, 49, 51, 57, 60, 64, 1]:
         click('pause')
         click('map')
+        assert page.locator('button[data-chapter]').count() == 8
+        assert page.locator('.atlas header b').inner_text().endswith(' / 192')
         page.locator(f'button[data-chapter="{(n-1)//8+1}"]').click()
         page.locator(f'button[data-level="{n}"]').click()
         wait('level', n)
         art(n)
+        if n in [33, 35, 41, 43, 49, 51, 57]:
+            lesson = page.locator('#lesson')
+            assert lesson.is_visible()
+            assert lesson.evaluate('e=>e.getBoundingClientRect().left>=0 && e.getBoundingClientRect().right<=innerWidth')
+        if mobile and n in (1, 9, 17, 25, 33, 41, 49, 57):
+            pointer('Start', cx, cy-90)
+            pointer('End', cx, cy-90)
+            check_angle(90, 1e-8)
+            assert float(page.locator('#angle').inner_text()[:-1].replace(',', '.')) == 90
+            wait('aim', 'true')
         layout()
-    # Load the future chapters through the real loader, without map entries or new levels.
-    page.evaluate("""async () => {
-        const {AssetManager,newBiomes}=await import('./src/render/assets.js?v=13')
-        const {devices}=await import('./src/core/sim.mjs?v=13')
-        const assets=new AssetManager()
-        assets.images=new Map(loadedImages)
-        for(const chapterId of newBiomes){
-          await assets.load({chapterId,tiles:[],items:devices.map(type=>({type}))})
-        }
-    }""")
     expected = {k for k in FILES if not k.startswith('bg/') or k.endswith('_mobile.webp') == (h>w)}
     assert set(webps()) == expected and len(webps()) == len(expected), (expected-set(webps()), webps())
     decoded = set(page.evaluate('[...decoded]'))
@@ -398,13 +399,66 @@ def offline(browser, url):
     ctx.close()
 
 
+def legacy_campaign(browser, url):
+    ctx = browser.new_context(viewport=dict(width=360,height=580), is_mobile=True, has_touch=True)
+    page = ctx.new_page()
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+    page.on('request', lambda r: errors.append(r.url) if not r.url.startswith(url) else None)
+    page.on('response', lambda r: errors.append(r.url) if r.status >= 400 else None)
+    page.route('**/sdk.js', lambda r: r.fulfill(body=MOCK, content_type='text/javascript'))
+    page.add_init_script("""localStorage.setItem('ricochet-architect',JSON.stringify({
+      stars:Array(32).fill(3),unlockedLevel:32,language:'ru',stock:1,userMute:true}))""")
+    page.goto(url)
+    page.tap('#pause')
+    page.tap('#map')
+    assert page.locator('.atlas header b').inner_text() == '96 / 192'
+    page.tap('[data-chapter="5"]')
+    assert page.locator('button[data-level]:enabled').count() == 1
+    page.tap('button[data-level="33"]')
+    for _ in range(2):
+        page.tap('#hint')
+        page.wait_for_selector('#arena[data-hint="true"]')
+        page.tap('#fire')
+        page.wait_for_selector('#arena[data-flight="false"]')
+    page.wait_for_selector('#next')
+    save = page.evaluate("JSON.parse(localStorage.getItem('ricochet-architect'))")
+    assert save['stars'] == [3]*33+[0]*31 and save['unlockedLevel'] == 34
+    assert save['stock'] == 1 and save['userMute']
+    assert not errors, errors
+    ctx.close()
+    print('PASS legacy save 32 -> 33 -> 34, 99/192 stars')
+
+
+def release_root(target):
+    archive = ROOT / 'ricochet-architect.zip'
+    if not archive.exists():
+        return ROOT
+    expected = {'index.html','style.css','assets/manifest.json'} | {'assets/'+k for k in FILES}
+    expected.update(p.relative_to(ROOT).as_posix() for p in (ROOT / 'src').rglob('*.mjs'))
+    expected.update(p.relative_to(ROOT).as_posix() for p in (ROOT / 'src').rglob('*.js'))
+    with ZipFile(archive) as z:
+        assert z.testzip() is None and set(z.namelist()) == expected
+        for name in expected:
+            assert z.read(name) == (ROOT / name).read_bytes(), 'Rebuild ZIP for '+name
+        z.extractall(target)
+    print('PASS unpacked ZIP matches working files, testing extracted build')
+    return target
+
+
 def main():
     out = Path(tempfile.gettempdir())
     if out.name != 'astra_ra_cartoon':
         out = out / 'astra_ra_cartoon'
     out.mkdir(exist_ok=True)
     os.environ['TEMP'] = os.environ['TMP'] = str(out)
-    server = ThreadingHTTPServer(('127.0.0.1', 0), partial(Server, directory=str(ROOT)))
+    with tempfile.TemporaryDirectory(dir=out) as folder:
+        test_build(release_root(Path(folder)), out)
+
+
+def test_build(root, out):
+    server = ThreadingHTTPServer(('127.0.0.1', 0), partial(Server, directory=str(root)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         with sync_playwright() as pw:
@@ -414,6 +468,8 @@ def main():
                 decoded.update(smoke(browser, f'http://127.0.0.1:{server.server_port}/', w,h,out))
             assert decoded == FILES and len(decoded) == 112
             print('PASS 112/112 WebP, portrait and landscape backgrounds')
+            print('PASS 15/15 language layouts + 360x580, 8 chapters')
+            legacy_campaign(browser, f'http://127.0.0.1:{server.server_port}/')
             offline(browser, f'http://127.0.0.1:{server.server_port}/')
             browser.close()
     finally:

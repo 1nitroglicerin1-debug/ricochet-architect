@@ -1,12 +1,12 @@
-# Графика игры · версия 13
+# Графика игры · версия 14
 
 Манифест содержит 112 WebP. К 68 исходным изображениям добавлены
 44 файла для четырёх новых тем и восьми интерактивных объектов.
-Новые фоны сохранены с качеством 88, остальные новые изображения с качеством 94.
+Новые фоны сохранены с качеством 82, остальные новые изображения с качеством 94.
 У всех четырёх новых рамок прозрачны внешние углы и центральный проём.
 Для стен и полов новых тем используются процедурные материалы.
 
-**Общий вес** — 4 017 022 байт, включая 4 014 200 байт изображений и 2 822 байт манифеста.
+**Общий вес** — 3 619 836 байт, включая 3 617 014 байт изображений и 2 822 байт манифеста.
 
 ## Назначение
 
@@ -87,14 +87,14 @@
 | `Gemini_Generated_Image_f550e8b81e286c2e (2).jpeg` | `assets/mobs/lava_3.webp` | 203×224 | 12 264 |
 | `Gemini_Generated_Image_fa0fd439b1a5622a.jpeg` | `assets/objects/portal_a.webp` | 256×256 | 20 348 |
 | `Gemini_Generated_Image_fa0fd439b1a5622a (1).jpeg` | `assets/ui/orb_icon_lava.webp` | 191×192 | 10 224 |
-| `Gemini_Generated_Image_21e00f5b14523eb1 (3).jpeg` | `assets/bg/bg_sunken.webp` | 1280×720 | 206 360 |
-| `Gemini_Generated_Image_21e00f5b14523eb1 (2).jpeg` | `assets/bg/bg_mushroom.webp` | 1280×720 | 167 488 |
-| `Gemini_Generated_Image_21e00f5b14523eb1 (1).jpeg` | `assets/bg/bg_crystal.webp` | 1280×720 | 208 928 |
-| `Gemini_Generated_Image_21e00f5b14523eb1.jpeg` | `assets/bg/bg_clockwork.webp` | 1280×720 | 235 784 |
-| `Gemini_Generated_Image_42143e28d3e00c5c (3).jpeg` | `assets/bg/bg_sunken_mobile.webp` | 720×1280 | 230 086 |
-| `Gemini_Generated_Image_42143e28d3e00c5c (2).jpeg` | `assets/bg/bg_mushroom_mobile.webp` | 720×1280 | 163 556 |
-| `Gemini_Generated_Image_42143e28d3e00c5c (1).jpeg` | `assets/bg/bg_crystal_mobile.webp` | 720×1280 | 205 198 |
-| `Gemini_Generated_Image_42143e28d3e00c5c.jpeg` | `assets/bg/bg_clockwork_mobile.webp` | 720×1280 | 206 432 |
+| `Gemini_Generated_Image_21e00f5b14523eb1 (3).jpeg` | `assets/bg/bg_sunken.webp` | 1280×720 | 158 900 |
+| `Gemini_Generated_Image_21e00f5b14523eb1 (2).jpeg` | `assets/bg/bg_mushroom.webp` | 1280×720 | 125 478 |
+| `Gemini_Generated_Image_21e00f5b14523eb1 (1).jpeg` | `assets/bg/bg_crystal.webp` | 1280×720 | 159 318 |
+| `Gemini_Generated_Image_21e00f5b14523eb1.jpeg` | `assets/bg/bg_clockwork.webp` | 1280×720 | 178 668 |
+| `Gemini_Generated_Image_42143e28d3e00c5c (3).jpeg` | `assets/bg/bg_sunken_mobile.webp` | 720×1280 | 171 208 |
+| `Gemini_Generated_Image_42143e28d3e00c5c (2).jpeg` | `assets/bg/bg_mushroom_mobile.webp` | 720×1280 | 119 690 |
+| `Gemini_Generated_Image_42143e28d3e00c5c (1).jpeg` | `assets/bg/bg_crystal_mobile.webp` | 720×1280 | 157 414 |
+| `Gemini_Generated_Image_42143e28d3e00c5c.jpeg` | `assets/bg/bg_clockwork_mobile.webp` | 720×1280 | 155 970 |
 | `Gemini_Generated_Image_d473daf49f6eac0b (3).jpeg` | `assets/ui/orb_icon_sunken.webp` | 128×128 | 10 380 |
 | `Gemini_Generated_Image_d473daf49f6eac0b (2).jpeg` | `assets/ui/orb_icon_mushroom.webp` | 128×128 | 10 144 |
 | `Gemini_Generated_Image_d473daf49f6eac0b (1).jpeg` | `assets/ui/orb_icon_crystal.webp` | 128×128 | 10 302 |

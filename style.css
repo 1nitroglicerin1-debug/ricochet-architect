@@ -352,3 +352,38 @@ button.sprite:active:enabled { transform:translateY(2px); --depth:1px }
   #overlay section:not(.atlas) { font-size:14px; padding:13px; gap:10px }
   .row canvas { max-height:60px; object-fit:contain }
 }
+
+/* Compact chapter selector and a one-line lesson above the playing surface. */
+#lesson {
+  position:fixed; z-index:2; left:50%; top:13px; transform:translateX(-50%);
+  color:#fff1b6; background:#271820ee; border:1px solid #ffc766; border-radius:1em;
+  font-size:clamp(11px,min(2vh,1.3vw),17px); padding:.38em .82em;
+  white-space:nowrap; pointer-events:none; box-shadow:0 2px 6px #180c0a55;
+}
+#chapter { text-wrap:balance }
+.atlas nav span { white-space:nowrap }
+.atlas nav button { gap:.45em }
+.atlas nav b { font-size:.96em }
+@media (max-aspect-ratio:11/10) {
+  #lesson { top:calc(65px + env(safe-area-inset-top)); font-size:min(3.05vw,15px) }
+  #chapter { font-size:.68em; letter-spacing:0 }
+  .atlas h1 { font-size:1.13em; left:43% }
+  .atlas nav button { gap:0; min-height:3.26em }
+  .atlas nav b { font-size:.81em }
+  .atlas nav svg { flex:none }
+  #overlay .atlas { gap:.73em; padding:.7em }
+  .map-stop { --diam:clamp(41px,min(16cqw,15cqh),82px) }
+}
+@media (max-width:400px) and (max-aspect-ratio:11/10) {
+  .atlas nav b { font-size:10px }
+  .atlas nav svg { width:11px }
+}
+@media (max-height:520px) and (aspect-ratio>11/10) {
+  #lesson { top:7px; font-size:10px }
+  #overlay .atlas { gap:.6em; padding:.44em .8em .65em }
+  .atlas nav { gap:.48em }
+  .atlas nav button { min-height:2.55em }
+  .atlas nav b { font-size:.93em }
+  .map-stop { --diam:clamp(38px,20cqh,65px) }
+}
+main:has(#arena[data-aim=true]) ~ #lesson { display:none }

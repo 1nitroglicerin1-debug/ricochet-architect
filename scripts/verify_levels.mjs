@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { levels } from '../src/core/levels.mjs'
 import { initialState, simulateShot, exposedFaces, isMob, polygon } from '../src/core/sim.mjs'
+import { waveHint } from '../src/core/endless.mjs'
 import { solve } from '../src/core/solver.mjs'
 import { RAD, CHAPTERS, MIN_ANGLE, MAX_ANGLE, BLAST, WIDTH, HEIGHT } from '../src/core/constants.mjs'
 
@@ -32,9 +33,9 @@ function requiredBounces(start) {
 
 const minimum=[1,1,2,2,2,2,2,2, 2,2,2,2,2,3,3,3,
                2,2,2,2,3,3,3,3, 3,3,3,3,3,3,4,4]
-assert.equal(levels.length,32)
+assert.equal(levels.length,64)
 let min = Infinity, max = 0, allMax = 0
-for (const l of levels) {
+for (const l of levels.slice(0,32)) {
   const {id} = l
   assert.equal(l.chapterId,CHAPTERS[Math.floor((id-1)/8)])
   assert.equal(l.maxBalls,l.par+2)
@@ -103,3 +104,35 @@ for (const l of levels) {
   }
 }
 console.log('PASS 32/32, corner-grazing=0, min',min,'max random 3–32',max+'/300, overall',allMax+'/300')
+
+// Search independently of stored hints. Sweep the entire interval, including
+// the two endpoints, comparing complete states (relay angle, FIFO and phase).
+for(const l of levels.slice(32)){
+  const {id,solution,par}=l
+  const cells=[...l.tiles,...l.items]
+  assert.equal(new Set(cells.map(i=>i.id)).size,cells.length,'duplicate cell '+id)
+  assert.ok(cells.every(i=>i.x<WIDTH && i.y<HEIGHT-1))
+  assert.equal(l.chapterId,CHAPTERS[Math.floor((id-1)/8)])
+  assert.equal(l.maxBalls,par+2)
+  assert.equal(solution.length,par)
+  assert.equal(l.hintAngle,solution[0])
+  let state=initialState(l)
+  const path=solve(state,{maxDepth:par})
+  assert.deepEqual(path?.map(step=>step.angle),solution,'solver route '+id)
+  for(const angle of solution){
+    assert.equal(waveHint(state),angle,`hint ${id}`)
+    const shot=simulateShot(state,angle*RAD)
+    for(let d=-6;d<=6;d++){
+      const a=(Math.round(angle*10)+d)/10
+      assert.ok(a>=MIN_ANGLE && a<=MAX_ANGLE)
+      const probe=simulateShot(state,a*RAD)
+      assert.ok(!probe.cornerGrazing && !probe.events.some(e=>e.type==='STEP_LIMIT'),id+' at '+a)
+      assert.deepEqual(probe.nextState,shot.nextState,id+' at '+a)
+    }
+    state=shot.nextState
+  }
+  assert.equal(state.status,'win')
+  assert.equal(state.balls,2)
+  console.log(id,'par',par,'angles',solution.join(', '),'window',Math.min(...path.map(s=>s.width)))
+}
+console.log('PASS 64/64, corner-grazing=0, expansion tolerance ±0.6°')

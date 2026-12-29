@@ -1,9 +1,9 @@
-import { waveHint } from '../core/endless.mjs?v=13'
-import { search } from '../core/solver.mjs?v=13'
+import { waveHint } from '../core/endless.mjs?v=14'
+import { search } from '../core/solver.mjs?v=14'
 
 export function requestAngle(state,superBall) {
   if(!superBall){
-    if(state.wave){
+    if(state.solution){
       const angle=waveHint(state)
       if(angle!==null)return Promise.resolve(angle)
     }else if(state.balls===state.maxBalls)return Promise.resolve(state.hintAngle)
@@ -34,7 +34,7 @@ export function requestAngle(state,superBall) {
       slice()
     }
     try {
-      worker=new Worker(new URL('../workers/hint.worker.js?v=13',import.meta.url),{type:'module'})
+      worker=new Worker(new URL('../workers/hint.worker.js?v=14',import.meta.url),{type:'module'})
       worker.onmessage=e=>finish(e.data)
       worker.onerror=e=>{e.preventDefault();worker.terminate();fallback()}
       worker.postMessage({state,superBall,deadline:performance.timeOrigin+end})

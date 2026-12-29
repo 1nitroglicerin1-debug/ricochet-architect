@@ -1,8 +1,8 @@
-import { projectile } from '../render/assets.js?v=13'
-import { languages } from './i18n.js?v=13'
-import { oval,rect,poly,grad,spark } from '../render/draw.js?v=13'
-import { drawMap } from './map.js?v=13'
-import { RAD } from '../core/constants.mjs?v=13'
+import { projectile } from '../render/assets.js?v=14'
+import { languages } from './i18n.js?v=14'
+import { oval,rect,poly,grad,spark } from '../render/draw.js?v=14'
+import { drawMap } from './map.js?v=14'
+import { RAD, LEVEL_COUNT } from '../core/constants.mjs?v=14'
 
 const $=s=>document.querySelector(s)
 function el(tag,parent,text){
@@ -140,6 +140,9 @@ export class Hud {
     $('#arena').setAttribute('aria-label',txt.title)
     main.classList.toggle('endless',!!s.wave)
     $('#chapter').textContent=s.wave?txt.endless:txt.chapter+' '+Math.ceil(s.id/8)+' · '+txt[s.chapterId]
+    const tip=$('#lesson')
+    tip.hidden=!!(mode || !s.tip || s.balls!==s.maxBalls || model.aim || model.hint)
+    tip.textContent=txt[s.tip] ?? ''
     $('#level').textContent=s.wave?txt.wave+' '+s.wave:txt.level+' '+s.id
     $('#balls').title=txt.balls
     $('#balls b').textContent=s.balls
@@ -186,7 +189,7 @@ export class Hud {
       return b
     }
     if(mode==='map')return drawMap({panel,model,save,txt,assets:this.assets,button,el,star})
-    el('h1',panel,mode==='win' && s.id===32?txt.complete:txt[mode])
+    el('h1',panel,mode==='win' && s.id===LEVEL_COUNT?txt.complete:txt[mode])
     if(mode==='pause'){
       button('resume')
       button('sound',txt.sound+' · '+(save.userMute?txt.off:txt.on))
@@ -209,7 +212,7 @@ export class Hud {
       if(mode==='win'){
         const line=el('div',panel);line.className='row'
         for(let i=0;i<3;i++)star(line,i<stars)
-        if(s.id<32)button('next')
+        if(s.id<LEVEL_COUNT)button('next')
       } else button('retryUndo',txt.undo)
       button('retry',txt.restart); button('map')
     }

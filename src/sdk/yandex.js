@@ -1,23 +1,27 @@
+import { LEVEL_COUNT } from '../core/constants.mjs?v=14'
+
 const KEY='ricochet-architect'
 function readRun(run){
   if(!Number.isInteger(run?.seed) || run.seed<0 || run.seed>0xffffffff ||
      !Number.isSafeInteger(run.wave) || run.wave<1 || !Array.isArray(run.shots) ||
      run.shots.length>8 || !run.shots.every(s=>Number.isFinite(s?.angle) &&
        s.angle>0 && s.angle<Math.PI && typeof s.superBall==='boolean'))return null
-  return {seed:run.seed,wave:run.wave,shots:run.shots,continued:run.continued===true}
+  return {seed:run.seed,generator:run.generator===2?2:1,wave:run.wave,shots:run.shots,continued:run.continued===true}
 }
 export function readSave(){
   let s
   try {s=JSON.parse(localStorage.getItem(KEY))} catch {}
+  const stars=Array.from({length:LEVEL_COUNT},(_,i)=>[1,2,3].includes(s?.stars?.[i])?s.stars[i]:0)
+  const unlocked=Number.isInteger(s?.unlockedLevel)?s.unlockedLevel:1
   return {
     endlessBestWave:Number.isSafeInteger(s?.endlessBestWave)?Math.max(0,s.endlessBestWave):0,
     endlessRun:readRun(s?.endlessRun),
     playingEndless:s?.playingEndless===true,
-    unlockedLevel:Number.isInteger(s?.unlockedLevel)?Math.max(1,Math.min(32,s.unlockedLevel)):1,
+    unlockedLevel:Math.max(stars[31]?33:1,Math.min(LEVEL_COUNT,unlocked)),
     userMute:s?.userMute===true,
     language:['ru','en','tr'].includes(s?.language)?s.language:null,
     stock:[0,1,2].includes(s?.stock)?s.stock:2,
-    stars:Array.from({length:32},(_,i)=>[1,2,3].includes(s?.stars?.[i])?s.stars[i]:0)
+    stars
   }
 }
 export function writeSave(data){

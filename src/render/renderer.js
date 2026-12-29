@@ -1,11 +1,11 @@
-import { isMob } from '../core/sim.mjs?v=13'
-import { Effects } from './effects.js?v=13'
-import { projectile } from './assets.js?v=13'
-import { biomes } from '../themes/biomes.mjs?v=13'
-import { surface,prism,entity,cannon,badge,muzzle } from './art.js?v=13'
-import { oval,poly,glow,spark } from './draw.js?v=13'
-import { scenery } from './scenery.js?v=13'
-import { WIDTH,HEIGHT,cannonX,cannonY } from '../core/constants.mjs?v=13'
+import { isMob } from '../core/sim.mjs?v=14'
+import { Effects } from './effects.js?v=14'
+import { projectile } from './assets.js?v=14'
+import { biomes } from '../themes/biomes.mjs?v=14'
+import { surface,prism,entity,cannon,badge,muzzle } from './art.js?v=14'
+import { oval,poly,glow,spark } from './draw.js?v=14'
+import { scenery } from './scenery.js?v=14'
+import { WIDTH,HEIGHT,cannonX,cannonY } from '../core/constants.mjs?v=14'
 
 const hue=(p,m)=>m===1?p.beam:m===2?'#29f1f0':m===3?'#fb75ff':'#fff352'
 
@@ -128,23 +128,30 @@ export class Renderer {
       if(i.linkId==null)continue
       const partner=twins.get(i.linkId)
       if(!partner){twins.set(i.linkId,i); continue}
-      const path=[partner.x+.5,partner.y+.5,i.x+.5,i.y+.5]
-      poly(c,path,null,'#572a4677',.057)
-      poly(c,path,null,'#ffec93',.026+.009*Math.sin(time*5))
-      const f=(time*.6)%1
-      spark(c,path[0]+(path[2]-path[0])*f,path[1]+(path[3]-path[1])*f,.086,'#fff')
+      const dx=i.x-partner.x,dy=i.y-partner.y
+      const inset=Math.min(.46,.51/Math.hypot(dx,dy))
+      const x=partner.x+.5+dx*inset,y=partner.y+.5+dy*inset
+      const w=dx*(1-inset*2),h=dy*(1-inset*2)
+      const path=[x,y,x+w,y+h]
+      c.save()
+      c.shadowBlur=5*dpr;c.shadowColor='#ff9217'
+      poly(c,path,null,'#99420fab',5/unit)
+      poly(c,path,null,'#ffb620',3.4/unit)
+      c.shadowBlur=0
+      poly(c,path,null,'#fff3af',(1.8+.28*Math.sin(time*5))/unit)
+      for(const f of [0,1])oval(c,x+w*f,y+h*f,.079,.079,'#b65115','#fff09e',.034)
+      for(const offset of [0,.5]){
+        const f=(time*.51+offset)%1
+        spark(c,x+w*f,y+h*f,.092,'#fffdd1')
+      }
+      c.restore()
     }
     for(const i of state.items)if(!isMob(i))
       entity(c,i,id,assets,time,null,unit,txt,state.tick,this.effects.motion(i.id))
     for(const item of state.prisms)prism(c,item,false,preview?.events.some(e=>e.type==='PRISM_EVICTED' && e.id===item.id),time)
-    const kick=flight?Math.max(0,.16-flight.distance*.085):0
+    const kick=flight && flight.age<.21 ? .214*Math.sin(Math.PI*Math.sqrt(flight.age/.21)) : 0
     const start=(assets.get('cannons/barrel_'+id)?muzzle(id):.915)-kick
-    if(model.mouseHeld){
-      const color=aim?'#ffec93':'#ff8473'
-      oval(c,cannonX,cannonY,.65,.65,null,'#251d20ac',.09)
-      oval(c,cannonX,cannonY,.65,.65,null,color,.045)
-    }
-    cannon(c,id,p,assets,angle,kick,superBall)
+    cannon(c,id,p,assets,angle,kick,superBall,time,!!preview,flight?.age)
     if(!flight){
       if(hint && hint.events[0].angleRad!==aim?.events[0].angleRad)beam(c,p,hint,'hint',Infinity,time,unit,txt,start)
       if(aim || guide)beam(c,p,aim || guide,'preview',Infinity,time,unit,txt,start)

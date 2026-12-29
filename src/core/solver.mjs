@@ -1,5 +1,5 @@
-import { MIN_ANGLE, MAX_ANGLE, STEP, RAD } from './constants.mjs?v=13'
-import { simulateShot } from './sim.mjs?v=13'
+import { MIN_ANGLE, MAX_ANGLE, STEP, RAD } from './constants.mjs?v=14'
+import { simulateShot } from './sim.mjs?v=14'
 
 const ids = list => list.map(i => i.id).join(',')
 export const stateKey = s => [
@@ -9,6 +9,7 @@ export const stateKey = s => [
 
 // One yield per sample. Consumers can bound work without introducing clocks in core.
 export function* buckets(state, options = {}, seen = new Set()) {
+  const minWidth=state.id>32 ? 1.2 : 4
   const runs = []
   let previous, run
   for (let k = 0; k <= (MAX_ANGLE-MIN_ANGLE)/STEP; k++) {
@@ -26,7 +27,7 @@ export function* buckets(state, options = {}, seen = new Set()) {
   // Check intermediate tenths inside promising runs for narrow corner gaps.
   const safe = []
   for (const r of runs) {
-    if (seen.has(r.key) || r.maxAngle*10-r.minAngle*10 < 40) continue
+    if (seen.has(r.key) || r.maxAngle*10-r.minAngle*10 < minWidth*10) continue
     let part = { ...r, maxAngle:r.minAngle }
     for (let k=r.minAngle*10+1; k<=r.maxAngle*10; k++) {
       if ((k-r.minAngle*10)%4) {
@@ -45,7 +46,7 @@ export function* buckets(state, options = {}, seen = new Set()) {
   return safe.map(r => ({
     ...r, width: Math.round((r.maxAngle-r.minAngle)*10)/10,
     angle: Math.round((r.maxAngle+r.minAngle)*5)/10
-  })).filter(r => r.width >= 4).sort((a,b) => b.width-a.width)
+  })).filter(r => r.width >= minWidth).sort((a,b) => b.width-a.width)
 }
 
 export function* search(start, options = {}) {
