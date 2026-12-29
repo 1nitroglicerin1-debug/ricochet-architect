@@ -92,7 +92,7 @@ h2 { font-size:1em }
 }
 .row canvas {width:100%;height:auto}
 
-#left, #actions, #controls::before {
+#left, #actions {
   border:3px solid var(--trim); border-radius:1.15em;
   background:linear-gradient(180deg,var(--wood),var(--base));
   box-shadow:0 2px 0 2px #301a1599,0 8px 16px #21120770,inset 0 2px 1px #fff3,inset 0 -3px 4px #180a0a55;
@@ -141,60 +141,21 @@ button.sprite:active:enabled { transform:translateY(2px); --depth:1px }
   #left, #actions { gap:.8em; padding:.6em .62em .96em }
 }
 #right { display:contents }
-#controls, #dial { display:flex; align-items:center; gap:9px }
-#controls { font-size:16px; width:100%; gap:14px; position:relative; isolation:isolate }
-#controls::before { content:""; position:absolute; inset:0; z-index:-1; pointer-events:none;
-  border:none; box-shadow:0 0 0 3px var(--base),0 0 0 5px var(--trim),0 4px 0 4px #301a1599,0 6px 12px #21120770 }
-#controls button { box-shadow:0 3px var(--lip),inset 0 2px #fff4,inset 0 -3px #27110533 }
-#dial {
-  flex:1.4; background:linear-gradient(#180f16aa,var(--base));
-  box-shadow:inset 0 2px 6px #0009, 0 0 0 2px var(--base);
-  border:2px solid var(--trim); border-radius:17px; gap:0;
-}
-#dial button { --top:var(--wood); --bottom:var(--base); width:clamp(44px,13vw,60px); height:46px; flex:none; border-color:var(--accent) }
-#dial button::before {
-  content:""; width:12px; height:12px; border:solid #fff4bc; border-width:0 5px 5px 0;
-  transform:translateX(3px) rotate(135deg); filter:drop-shadow(2px -2px #102838)
-}
-#dial #aimRight::before { transform:translateX(-3px) rotate(-45deg); filter:drop-shadow(-2px 2px #102838) }
-#angle {
-  flex:1; min-width:65px; line-height:46px; text-align:center; cursor:ew-resize;
-  font-variant-numeric:tabular-nums; color:#ffeaac;
-  background:repeating-linear-gradient(90deg,#ffdf8777 0 2px,transparent 2px 7px) center bottom 4px / 70% 5px no-repeat
-}
-#fire {
-  --top:#ffad22; --bottom:#e74a15; flex:1; height:48px; font-size:18px;
-  border-color:#fff1a7; text-shadow:0 2px #98310c; gap:7px;
-}
-#fire:active:enabled { transform:none; filter:brightness(1.15) }
-#fire::before {
-  content:""; width:20px; height:20px; flex:none; border-radius:50%;
-  background:radial-gradient(circle,#fffbd4 0 3px,transparent 3px 6px,#fffbd4 6px 8px,transparent 8px),
-    linear-gradient(#fffbd4,#fffbd4) center / 2px 100% no-repeat,
-    linear-gradient(#fffbd4,#fffbd4) center / 100% 2px no-repeat;
-  filter:drop-shadow(0 2px #98310c)
-}
 @media (max-aspect-ratio:11/10) {
   main.touch {
     --safe:calc(env(safe-area-inset-top) + env(safe-area-inset-bottom));
-    gap:7px; padding-inline:10px; padding-bottom:calc(68px + env(safe-area-inset-bottom));
+    gap:7px; padding-inline:10px; padding-bottom:calc(64px + env(safe-area-inset-bottom));
   }
-  .touch #arena { width:min(100%,calc((100dvh - 274px - var(--safe))*.718045)) }
-  .touch #controls { max-width:560px; margin-top:1px }
+  .touch #arena { width:min(100%,calc((100dvh - 218px - var(--safe))*.718045)) }
   .touch #pause { min-width:44px }
 }
 @media (max-aspect-ratio:11/10) and (max-height:720px) {
   main.touch { gap:5px }
-  .touch #arena { width:min(100%,calc((100dvh - 251px - var(--safe))*.718045)) }
+  .touch #arena { width:min(100%,calc((100dvh - 195px - var(--safe))*.718045)) }
   .touch #left { height:48px }
   .touch #actions { height:60px }
   main.touch { --tile-height:46px; --icon-size:29px }
   .touch .sprite { font-size:11px }
-}
-@media (max-width:350px) {
-  #controls { gap:10px }
-  #fire { font-size:16px }
-  #fire::before { display:none }
 }
 @media (aspect-ratio > 11/10) {
   main.touch {
@@ -202,9 +163,8 @@ button.sprite:active:enabled { transform:translateY(2px); --depth:1px }
     padding-bottom:max(10px,env(safe-area-inset-bottom)); gap:clamp(9px,2.1vw,36px);
   }
   .touch { --rack-width:clamp(166px,26vw,280px); --tile-font:clamp(10px,1.45vw,18px) }
-  .touch #right { display:flex; flex-direction:column; gap:12px; width:var(--rack-width); flex:none }
+  .touch #right { display:block; width:var(--rack-width); flex:none }
   .touch #arena { width:min(calc((100dvh - 10px - max(10px,env(safe-area-inset-bottom)))*.718045),44vw); min-width:0; flex-shrink:1 }
-  /* Preserve the original two-row rack height so the fire control stays put. */
   .touch #actions {
     display:grid; grid-template-columns:repeat(2,1fr); width:100%; font-size:var(--tile-font);
     gap:.7em; padding:calc(.74em - 3px) .6em calc(1.04em - 3px);
@@ -216,9 +176,6 @@ button.sprite:active:enabled { transform:translateY(2px); --depth:1px }
   .touch .sprite span { padding-bottom:.15em; line-height:1.12 }
   .touch .sprite .tag { top:0; right:0; font-size:.93em }
   .touch #pause { width:calc((var(--rack-width) - 1.9em - 6px)/2); align-self:center }
-  .touch #controls { flex-direction:column; gap:12px }
-  .touch #dial, .touch #fire { flex:none; width:100% }
-  .touch #dial button { width:clamp(44px,7vw,60px) }
 }
 
 /* Chapter atlas */
@@ -386,7 +343,7 @@ button.sprite:active:enabled { transform:translateY(2px); --depth:1px }
   .atlas nav b { font-size:.93em }
   .map-stop { --diam:clamp(38px,20cqh,65px) }
 }
-main:has(#arena[data-aim=true]) ~ #lesson { display:none }
+main:has(#arena[data-aim=true],#arena[data-cancel=true]) ~ #lesson { display:none }
 
 /* Daily puzzle and style workshop */
 #styles {

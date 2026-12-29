@@ -1,7 +1,7 @@
-import { LEVEL_COUNT } from '../core/constants.mjs?v=16'
+import { LEVEL_COUNT } from '../core/constants.mjs?v=17'
 
-import { validDate } from '../core/daily.mjs?v=16'
-import { styleUnlocked } from '../core/styles.mjs?v=16'
+import { validDate } from '../core/daily.mjs?v=17'
+import { styleUnlocked } from '../core/styles.mjs?v=17'
 
 const count=n=>Number.isSafeInteger(n) && n>0?n:0
 const validShots=shots=>Array.isArray(shots) && shots.length<=8 && shots.every(s=>

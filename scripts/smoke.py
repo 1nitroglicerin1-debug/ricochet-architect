@@ -51,6 +51,39 @@ class Server(SimpleHTTPRequestHandler):
         self.wfile.write(MOCK)
 
 
+def check_hud(page):
+    w,h = page.viewport_size['width'],page.viewport_size['height']
+    assert not page.locator('#controls,#dial,#aimLeft,#aimRight,#angle,#fire').count()
+    buttons = page.locator('main button:visible').evaluate_all(
+        'els=>els.map(e=>[e.id,e.getBoundingClientRect()])')
+    assert [key for key,_ in buttons] == ['pause','undo','hint','super','restart']
+    for key,r in buttons:
+        assert min(r['width'],r['height']) >= 44, (key,r)
+    rack = page.locator('#actions').bounding_box()
+    assert rack['y'] + rack['height'] <= h-(60 if h>w else 0), rack
+    board = page.locator('#arena').bounding_box()
+    assert board['height'] >= {(360,640):430,(360,580):370}.get((w,h),1), board
+
+
+def target(page, angle=90, distance=0):
+    # Use the real canvas backing store, including fractional CSS scaling.
+    return page.locator('#arena').evaluate("""(c,[a,d])=>{
+      const r=c.getBoundingClientRect(), u=Math.min(c.width/7.64,c.height/10.64)
+      return [r.x+r.width*(.5+d*Math.cos(a)*u/c.width),
+              r.y+r.height*(.5+(4.35-d*Math.sin(a))*u/c.height)]
+    }""", [math.radians(angle), distance])
+
+
+def launch_hint(page, angle=None):
+    page.tap('#hint')
+    page.wait_for_selector('#arena[data-hint="true"][data-aim="false"]')
+    if angle is not None:
+        page.wait_for_function('a=>Math.abs(window.barrel-a)<1e-8',arg=angle)
+    page.touchscreen.tap(*target(page))
+    page.wait_for_selector('#arena[data-flight="true"][data-hint="false"]')
+    page.wait_for_selector('#arena[data-flight="false"]')
+
+
 def smoke(browser, url, w, h, out):
     mobile = w < 1000
     ctx = browser.new_context(viewport=dict(width=w, height=h), has_touch=mobile,
@@ -101,19 +134,27 @@ def smoke(browser, url, w, h, out):
     sdk = page.evaluate('window.sdkTime')
     assert first < sdk
     assert page.evaluate('counts.ready===1 && counts.start===1 && !counts.stop')
-    assert page.locator('main button:visible').count() == (8 if mobile else 5)
-    if mobile:
-        controls = page.locator('#controls').bounding_box()
-        assert controls['y']+controls['height'] <= h-(60 if h>w else 0)
-        for key in ['fire', 'aimLeft', 'aimRight', 'pause']:
-            button = page.locator('#'+key).bounding_box()
-            assert min(button['width'],button['height']) >= 44, (key,button)
+    check_hud(page)
+    # Observe the actual outgoing segment independently of the drawn barrel.
+    page.evaluate("""async ()=>{
+      const {Playback}=await import('./src/render/playback.js?v=17')
+      const advance=Playback.prototype.advance
+      window.shots=[]
+      Playback.prototype.advance=function(...args){
+        if(!this.age){
+          const s=this.shot.segments[0]
+          shots.push(Math.atan2(s.y-s.y2,s.x2-s.x)*180/Math.PI)
+        }
+        return advance.apply(this,args)
+      }
+    }""")
 
     def layout():
+        check_hud(page)
         overflow = page.evaluate("""() => {
           const d=document.documentElement
           return [d.scrollWidth-innerWidth,d.scrollHeight-innerHeight,
-           [...document.querySelectorAll('main button,#arena,#status')].filter(e=>{
+           [...document.querySelectorAll('main button,#arena,#status,#actions')].filter(e=>{
             const b=e.getBoundingClientRect()
             return b.x<0 || b.y<0 || b.right>innerWidth || b.bottom>innerHeight ||
                    e.scrollWidth>e.clientWidth+1 || e.scrollHeight>e.clientHeight+1
@@ -152,13 +193,13 @@ def smoke(browser, url, w, h, out):
     box = board.bounding_box()
     x, y = box['x']+box['width']*.45, box['y']+box['height']*.68
     session = ctx.new_cdp_session(page) if mobile else None
-    cx = box['x'] + box['width']/2
-    cy = box['y'] + box['height']*9.67/10.64
+    cx,cy = target(page)
 
-    def pointer(kind, a=x, b=y):
+    def pointer(kind, a=x, b=y, timestamp=None):
         if mobile:
+            points = [] if kind in ('End','Cancel') else [dict(x=a, y=b)]
             session.send('Input.dispatchTouchEvent', dict(type='touch'+kind,
-                         touchPoints=[] if kind in ('End','Cancel') else [dict(x=a, y=b)]))
+                         touchPoints=points, timestamp=timestamp if timestamp is not None else time.time()))
         else:
             page.mouse.move(a, b)
             if kind == 'Start':
@@ -170,63 +211,90 @@ def smoke(browser, url, w, h, out):
         page.wait_for_function('([d,t])=>Math.abs(window.barrelAngle-d)<t',
                                arg=[degrees, tolerance])
 
-    def gesture(cancel=None):
-        angle = math.radians(63)
-        length = min(172, box['width']*.85)
-        a, b = cx + length*math.cos(angle), cy - length*math.sin(angle)
+    def no_shot():
+        assert board.evaluate("""c=>['aim','cancel','flight'].every(k=>c.dataset[k]==='false')
+            && c.dataset.balls==='4' && !document.querySelector('#restart').disabled""")
+
+    def flight(expected):
+        wait('flight','true')
+        wait('aim','false')
+        wait('flight','false')
+        angle = page.evaluate('shots.at(-1)')
+        assert abs(angle-expected)<1e-8, (angle,expected)
+
+    def gesture(cancel=False, degrees=63, snapped=None):
+        a,b = target(page,degrees,3)
+        expected = degrees if snapped is None else snapped
         pointer('Start')
         pointer('Move', a, b)
         wait('aim', 'true')
         assert page.locator('#actions button:disabled').count() == 4
+        check_angle(expected,1e-8 if mobile or snapped is not None else .2)
         if cancel:
-            a, b = x, box['y']+box['height']*.97
+            a,b = target(page,-45,.8)
             pointer('Move', a, b)
             wait('aim', 'false')
+            wait('cancel','true')
         pointer('End', a, b)
-        if mobile:
-            check_angle(63,.4)
-            wait('flight', 'false')
-            wait('aim', 'true')
-            page.locator('#fire').tap()
-        wait('flight', 'false')
+        if cancel:
+            no_shot()
+        elif mobile or snapped is not None:
+            flight(expected)
+        else:
+            wait('flight','true')
+            wait('flight','false')
 
     if mobile:
-        # A tap aims from the barrel. Lifting, fine tuning and cancellation cost nothing.
-        page.touchscreen.tap(cx, cy-140)
-        wait('aim','true')
-        check_angle(90)
-        page.locator('#aimLeft').tap()
-        check_angle(90.1,.05)
-        page.locator('#aimRight').tap()
-        check_angle(90,.05)
-        dial = page.locator('#angle').bounding_box()
-        dx,dy = dial['x']+dial['width']/2, dial['y']+dial['height']/2
-        pointer('Start',dx,dy)
-        pointer('Move',dx+40,dy)
-        pointer('End')
-        check_angle(86)
-        for active in (True,False):
-            page.locator('#super').tap()
-            assert ('active' in page.locator('#super').get_attribute('class')) == active
-            check_angle(86,.05)
+        # A zero-motion tap and an interrupted preview both cost nothing.
+        t = time.time()
+        pointer('Start',cx,cy-100,t)
+        pointer('End',timestamp=t+.035)
+        no_shot()
         pointer('Start',cx-60,cy-60)
         check_angle(135,.5)
         pointer('Cancel')
-        check_angle(86)
-        arrow = page.locator('#aimLeft').bounding_box()
-        pointer('Start',arrow['x']+20,arrow['y']+20)
-        page.wait_for_function('window.barrelAngle>86.25')
+        no_shot()
+        gesture(cancel=True)
+
+        # Start in the free margin. Cancel at the axle and resume above it.
+        pointer('Start',box['x']-6,cy-90)
+        wait('aim','true')
+        pointer('Move',cx,cy)
+        wait('cancel','true')
+        wait('aim','false')
+        pointer('Move',cx,cy-110)
+        wait('cancel','false')
+        wait('aim','true')
+        check_angle(90)
         pointer('Cancel')
-        check_angle(86,.05)
-        fire = page.locator('#fire').bounding_box()
-        pointer('Start',fire['x']+30,fire['y']+20)
-        pointer('Move',cx,cy-90)
+        no_shot()
+
+        # CDP timestamps isolate lift-off from rendering and host scheduling.
+        t = time.time()
+        pointer('Start',cx-60,cy-110,t)
+        pointer('Move',cx,cy-110,t+.020)
+        check_angle(90,1e-8)
+        page.wait_for_timeout(100)
+        pointer('Move',cx+8,cy-110,t+.120)
+        check_angle(90-math.degrees(math.atan2(8,110)))
+        pointer('End',timestamp=t+.138)
+        flight(90)
+        click('undo')
+        no_shot()
+
+        # A deliberate stationary hold also shoots.
+        pointer('Start',cx,cy-110)
+        page.wait_for_timeout(155)
         pointer('End')
-        check_angle(86,.05)
-        wait('balls', 4)
+        flight(90)
+        click('undo')
+        no_shot()
+        for active in (True,False):
+            page.locator('#super').tap()
+            assert ('active' in page.locator('#super').get_attribute('class')) == active
         click('pause')
         click('resume')
-        check_angle(86)
+        no_shot()
     else:
         # Press without moving. Cross the original press point in both directions.
         pointer('Start', cx, cy-200)
@@ -268,7 +336,7 @@ def smoke(browser, url, w, h, out):
         wait('balls', 3)
         click('undo')
         wait('balls', 4)
-        gesture('bottom')
+        gesture(cancel=True)
     wait('balls', 4)
     gesture()
     wait('balls', 3)
@@ -280,9 +348,10 @@ def smoke(browser, url, w, h, out):
     wait('prisms', 0)
     click('hint')
     wait('hint', 'true')
-    if mobile:
-        check_angle(63,.4)
-    gesture()
+    wait('aim','false')
+    hint = page.evaluate("""async ()=> (await import('./src/core/levels.mjs?v=17')).levels[0].hintAngle""")
+    check_angle(hint,1e-8)
+    gesture(degrees=hint+2.5,snapped=hint)
     wait('hint', 'false')
     click('restart')
     wait('balls', 4)
@@ -330,11 +399,7 @@ def smoke(browser, url, w, h, out):
             assert lesson.is_visible()
             assert lesson.evaluate('e=>e.getBoundingClientRect().left>=0 && e.getBoundingClientRect().right<=innerWidth')
         if mobile and n in (1, 9, 17, 25, 33, 41, 49, 57):
-            pointer('Start', cx, cy-90)
-            pointer('End', cx, cy-90)
-            check_angle(90, 1e-8)
-            assert float(page.locator('#angle').inner_text()[:-1].replace(',', '.')) == 90
-            wait('aim', 'true')
+            gesture(degrees=90)
         layout()
     expected = {k for k in FILES if not k.startswith('bg/') or k.endswith('_mobile.webp') == (h>w)}
     assert set(webps()) == expected and len(webps()) == len(expected), (expected-set(webps()), webps())
@@ -387,6 +452,9 @@ def offline(browser, url):
     page.route('**/sdk.js', lambda r: r.fulfill(
         status=200, content_type='text/javascript',
         body="window.YaGames={init:()=>new Promise(()=>{})}"))
+    page.on('requestfailed', lambda r: errors.append(r.url))
+    page.on('request', lambda r: errors.append(r.url) if not r.url.startswith(url) else None)
+    page.on('response', lambda r: errors.append(r.url) if r.status >= 400 else None)
     page.add_init_script("localStorage.setItem('ricochet-architect','{')")
     page.goto(url)
     page.locator('#pause').click()
@@ -410,10 +478,12 @@ def legacy_campaign(browser, url):
     page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
     page.on('request', lambda r: errors.append(r.url) if not r.url.startswith(url) else None)
     page.on('response', lambda r: errors.append(r.url) if r.status >= 400 else None)
+    page.on('requestfailed', lambda r: errors.append(r.url))
     page.route('**/sdk.js', lambda r: r.fulfill(body=MOCK, content_type='text/javascript'))
     page.add_init_script("""localStorage.setItem('ricochet-architect',JSON.stringify({
       stars:Array(32).fill(3),unlockedLevel:32,language:'ru',stock:1,userMute:true}))""")
     page.goto(url)
+    check_hud(page)
     page.tap('#pause')
     page.tap('#map')
     assert page.locator('.atlas header b').inner_text() == '96 / 192'
@@ -421,10 +491,7 @@ def legacy_campaign(browser, url):
     assert page.locator('button[data-level]:enabled').count() == 1
     page.tap('button[data-level="33"]')
     for _ in range(2):
-        page.tap('#hint')
-        page.wait_for_selector('#arena[data-hint="true"]')
-        page.tap('#fire')
-        page.wait_for_selector('#arena[data-flight="false"]')
+        launch_hint(page)
     page.wait_for_selector('#next')
     save = page.evaluate("JSON.parse(localStorage.getItem('ricochet-architect'))")
     assert save['stars'] == [3]*33+[0]*31 and save['unlockedLevel'] == 34
@@ -442,7 +509,7 @@ def release_root(target):
     expected.update(p.relative_to(ROOT).as_posix() for p in (ROOT / 'src').rglob('*.mjs'))
     expected.update(p.relative_to(ROOT).as_posix() for p in (ROOT / 'src').rglob('*.js'))
     with ZipFile(archive) as z:
-        assert z.testzip() is None and set(z.namelist()) == expected
+        assert z.testzip() is None and set(z.namelist()) == expected and len(z.namelist()) == len(expected)
         for name in expected:
             assert z.read(name) == (ROOT / name).read_bytes(), 'Rebuild ZIP for '+name
         z.extractall(target)

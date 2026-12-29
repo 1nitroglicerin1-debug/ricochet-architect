@@ -22,9 +22,7 @@ const words={
   gear:['Шестерня меняет барьеры и зеркала','Gears switch barriers and turn mirrors','Dişli engelleri değiştirir, aynaları çevirir'],
   twins:['Убей обоих близнецов за выстрел','Defeat both twins in one shot','İki ikizi tek atışta yen'],
   balls:['Шары','Balls','Toplar'],fifo:['Призмы','Prisms','Prizmalar'],
-  fire:['Выстрел','Fire','Ateş'],
-  aimLeft:['Повернуть влево','Aim left','Sola çevir'],
-  aimRight:['Повернуть вправо','Aim right','Sağa çevir'],
+  cancel:['Отмена','Cancel','İptal'],
   pause:['Пауза','Pause','Duraklat'],resume:['Продолжить','Resume','Devam et'],
   undo:['Отмена','Undo','Geri al'],restart:['Рестарт','Restart','Yenile'],
   hint:['Подсказка','Hint','İpucu'],super:['Супер-шар','Super ball','Süper top'],
@@ -61,6 +59,7 @@ export function translate(lang) {
   const idx=languages.indexOf(lang)
   return {
     ...Object.fromEntries(Object.entries(words).map(([k,v])=>[k,v[idx<0?1:idx]])),
+    angle:degrees=>degrees.toFixed(1).replace('.',lang==='en'?'.':',')+'°',
     mult:n=>'×'+n, boost:'+1', portal_a:'A', portal_b:'B'
   }
 }

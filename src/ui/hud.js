@@ -1,11 +1,11 @@
-import { projectile } from '../render/assets.js?v=16'
-import { languages } from './i18n.js?v=16'
-import { oval,rect,poly,grad,spark } from '../render/draw.js?v=16'
-import { currentStreak } from '../core/daily.mjs?v=16'
-import { previewTrail } from '../render/trails.js?v=16'
-import { biomes } from '../themes/biomes.mjs?v=16'
-import { drawMap, drawStyles } from './map.js?v=16'
-import { RAD, LEVEL_COUNT } from '../core/constants.mjs?v=16'
+import { projectile } from '../render/assets.js?v=17'
+import { languages } from './i18n.js?v=17'
+import { oval,rect,poly,grad,spark } from '../render/draw.js?v=17'
+import { currentStreak } from '../core/daily.mjs?v=17'
+import { previewTrail } from '../render/trails.js?v=17'
+import { biomes } from '../themes/biomes.mjs?v=17'
+import { drawMap, drawStyles } from './map.js?v=17'
+import { LEVEL_COUNT } from '../core/constants.mjs?v=17'
 
 const $=s=>document.querySelector(s)
 function el(tag,parent,text){
@@ -97,11 +97,6 @@ export class Hud {
   buttons={}
   constructor(assets,action){
     this.assets=assets;this.action=action
-    this.angle=$('#angle')
-    for(const key of ['fire','aimLeft','aimRight']){
-      // Pointer input is handled on press/release. Keep keyboard and assistive clicks.
-      $('#'+key).onclick=e=>{if(e.detail===0)action(key)}
-    }
     for(const key of ['pause','undo','hint','super','restart']){
       const btn=key==='pause'?$('#pause'):el('button',$('#actions'))
       btn.id=key
@@ -117,19 +112,10 @@ export class Hud {
       previewTrail(canvas,this.styleTime,biomes[this.previewBiome],this.assets.get('ui/'+projectile(this.previewBiome)))
     }
   }
-  showAngle(degrees){
-    const value=degrees.toFixed(1)+'°'
-    this.angle.textContent=document.documentElement.lang==='en'?value:value.replace('.',',')
-  }
   updateInput(model){
-    const {mode,locked,canUndo,pressed}=model
+    const {mode,locked,canUndo}=model
     for(const [key,btn] of Object.entries(this.buttons)){
       btn.disabled=!!mode || (key==='pause'?model.busy:locked) || (key==='undo' && !canUndo)
-    }
-    if(!model.touch)return
-    this.showAngle(model.angle/RAD)
-    for(const key of ['fire','aimLeft','aimRight']){
-      $('#'+key).disabled=!!mode || (locked && pressed!==key)
     }
   }
   update(model,save,txt,lang) {
@@ -138,14 +124,7 @@ export class Hud {
     document.documentElement.lang=lang;document.title=txt.title
     const main=$('main')
     main.classList.toggle('touch',model.touch)
-    $('#controls').hidden=!model.touch
     this.updateInput(model)
-    if(model.touch){
-      $('#fire').textContent=txt.fire
-      for(const key of ['aimLeft','aimRight']){
-        $('#'+key).setAttribute('aria-label',txt[key])
-      }
-    }
     main.dataset.biome=s.chapterId
     $('#arena').setAttribute('aria-label',txt.title)
     main.classList.toggle('endless',!!(s.wave || s.dailyDate))
@@ -200,7 +179,9 @@ export class Hud {
     const button=(key,name=txt[key],parent=panel,value)=>{
       const b=el('button',parent,name)
       if(parent===panel)b.id=key
-      b.onclick=()=>this.action(key,value)
+      const activate=()=>this.action(key,value)
+      if(mode==='win' || mode==='lose')bindHudButton(b,activate)
+      else b.onclick=activate
       return b
     }
     if(mode==='map')return drawMap({panel,model,save,txt,assets:this.assets,button,el,star})

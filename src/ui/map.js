@@ -1,8 +1,8 @@
-import { CHAPTERS } from '../core/constants.mjs?v=16'
-import { endlessUnlocked } from '../core/endless.mjs?v=16'
+import { CHAPTERS } from '../core/constants.mjs?v=17'
+import { endlessUnlocked } from '../core/endless.mjs?v=17'
 
-import { today } from '../core/daily.mjs?v=16'
-import { styles, styleUnlocked, totalStars } from '../core/styles.mjs?v=16'
+import { today } from '../core/daily.mjs?v=17'
+import { styles, styleUnlocked, totalStars } from '../core/styles.mjs?v=17'
 
 const emblems={
   daily:'<rect x="3" y="6" width="26" height="23" rx="4" fill="#ffefbe"/><path fill="#f35f36" d="M3 13V9Q3 6 6 6H26Q29 6 29 9V13Z"/><path stroke="#fff1ba" stroke-width="3" d="M10 3V9M22 3V9"/><path fill="#f59d17" d="M16 14l2 4 5 1-4 3 1 4-4-2-4 2 1-4-4-3 5-1Z"/>',

@@ -1,7 +1,7 @@
-import { oval,rect,poly,grad,glow,seedRandom,spark } from './draw.js?v=16'
-import { nineSlice } from './assets.js?v=16'
-import { exposedFaces,polygon,direction,activeBarrier,devices } from '../core/sim.mjs?v=16'
-import { WIDTH,HEIGHT,cannonX,cannonY,RADIUS,RAD,medalOffset } from '../core/constants.mjs?v=16'
+import { oval,rect,poly,grad,glow,seedRandom,spark } from './draw.js?v=17'
+import { nineSlice } from './assets.js?v=17'
+import { exposedFaces,polygon,direction,activeBarrier,devices } from '../core/sim.mjs?v=17'
+import { WIDTH,HEIGHT,cannonX,cannonY,RADIUS,RAD,medalOffset } from '../core/constants.mjs?v=17'
 
 const ink='#0b2431', gold=['#fff5b0','#ffbe32','#ac5719']
 function jewel(c,x,y,size,color) {
@@ -717,6 +717,48 @@ export function cannon(c,id,p,assets,angle,kick,superBall,time,aiming,age,ghost)
   c.translate(0,-cursor)
   poly(c,[-.097,.12,0,0,.097,.12,0,.094],superBall?'#59ffb8':'#ffe66a',ink,.026)
   c.restore(); c.restore()
+}
+
+export function aimFeedback(c,model,txt,time,unit){
+  const {aim,hint,angle,cancelling}=model
+  const snapped=hint && angle===hint.events[0].angleRad
+  c.save()
+  c.translate(cannonX,cannonY)
+  if(hint && !cancelling){
+    c.save()
+    if(!aim){
+      const pulse=.5+.5*Math.sin(time*4), r=.78+.055*pulse
+      c.globalAlpha=.58+.4*pulse
+      oval(c,0,0,r,r,null,'#ffac264e',.15)
+      oval(c,0,0,r,r,null,'#ffe683',.047)
+    }
+    c.rotate(-hint.events[0].angleRad)
+    glow(c,.8,0,snapped?.29:.15,'#ffb600ed')
+    poly(c,[.67,0,.84,-.105,.84,.105],snapped?'#ffdf46':'#ffc144',ink,.034)
+    if(snapped)spark(c,.81,0,.105,'#fffada')
+    c.restore()
+  }
+  if(aim || cancelling){
+    // Size the readout in CSS pixels so it stays legible in landscape.
+    const size=Math.max(12,Math.min(18,unit*.34))
+    c.translate(cancelling?0:-1.93,cancelling?-1.22:.04)
+    c.scale(size/unit,size/unit)
+    c.font='bold 1px "Segoe UI", Arial, sans-serif'
+    c.textAlign='center';c.textBaseline='middle'
+    const text=cancelling?txt.cancel:txt.angle(angle/RAD)
+    const w=c.measureText(text).width+(cancelling?2.75:1.4)
+    const color=cancelling?'#ffb753':snapped?'#ffd543':'#ffecb7'
+    rect(c,-w/2,-.86,w,1.72,.86,cancelling?'#711f18f5':'#172234db',color,.1)
+    if(cancelling){
+      c.save();c.translate(1-w/2,0)
+      oval(c,0,0,.64,.64,'#df4322','#ffcf70',.09)
+      for(const s of [-1,1])poly(c,[-.25,s*.25,.25,-s*.25],null,'#fff9df',.15)
+      c.restore()
+    }
+    c.fillStyle=snapped && !cancelling?color:'#fff9e7'
+    c.fillText(text,cancelling?.68:0,-.025)
+  }
+  c.restore()
 }
 
 export function badge(c,x,y,text,color,unit) {

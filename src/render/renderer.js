@@ -1,12 +1,12 @@
-import { isMob } from '../core/sim.mjs?v=16'
-import { paintTrail } from './trails.js?v=16'
-import { Effects } from './effects.js?v=16'
-import { projectile } from './assets.js?v=16'
-import { biomes } from '../themes/biomes.mjs?v=16'
-import { surface,prism,entity,cannon,badge,muzzle } from './art.js?v=16'
-import { oval,poly,glow,spark } from './draw.js?v=16'
-import { scenery } from './scenery.js?v=16'
-import { WIDTH,HEIGHT,cannonX,cannonY } from '../core/constants.mjs?v=16'
+import { isMob } from '../core/sim.mjs?v=17'
+import { paintTrail } from './trails.js?v=17'
+import { Effects } from './effects.js?v=17'
+import { projectile } from './assets.js?v=17'
+import { biomes } from '../themes/biomes.mjs?v=17'
+import { surface,prism,entity,cannon,aimFeedback,badge,muzzle } from './art.js?v=17'
+import { oval,poly,glow,spark } from './draw.js?v=17'
+import { scenery } from './scenery.js?v=17'
+import { WIDTH,HEIGHT,cannonX,cannonY } from '../core/constants.mjs?v=17'
 
 const hue=(p,m)=>m===1?p.beam:m===2?'#29f1f0':m===3?'#fb75ff':'#fff352'
 
@@ -86,10 +86,15 @@ function ribbon(c,p,track,distance,orb,superBall,start,style,time){
 }
 
 function tutorial(c,angle,time) {
-  const phase=time%2.6, d=1.3+Math.min(1,phase/1.5)*1.18
+  const phase=time%2.6, pull=Math.min(1,Math.max(0,(phase-.3)/1.15))
+  const lift=Math.min(1,Math.max(0,(phase-1.65)/.54))
+  const d=1.16+pull*pull*(3-2*pull)*1.45
   c.save(); c.translate(cannonX+Math.cos(angle)*d,cannonY-Math.sin(angle)*d)
-  c.globalAlpha=Math.min(1,phase*5,(2.6-phase)*3)
-  oval(c,0,0,.26,.26,'#ffffff2b','#fff7cc',.033)
+  c.globalAlpha=Math.min(1,phase*5,1-lift)
+  const radius=.24+lift*.43
+  oval(c,0,0,radius,radius,'#ffffff2b','#fff7cc',.033)
+  c.translate(.23*lift,-.5*lift)
+  c.scale(1+.22*lift,1+.22*lift)
   c.rotate(-.43);c.scale(.69,.69)
   c.beginPath(); c.moveTo(-.12,.51); c.lineTo(-.12,.03)
   c.bezierCurveTo(-.12,-.19,.12,-.19,.12,.03); c.lineTo(.12,.33)
@@ -152,7 +157,7 @@ export class Renderer {
     c.drawImage(cache,0,0)
     c.transform(u,0,0,u,(canvas.width-WIDTH*u)/2,(canvas.height-HEIGHT*u)/2)
     c.lineJoin='round'; c.lineCap='round'
-    const preview=aim || hint || guide
+    const preview=model.cancelling?null:aim ?? hint ?? guide
     const ghost=!flight && !model.victoryPending && state.status==='playing'?model.lastShotAngle:null
     if(ghost!=null)ghostAim(c,ghost,model.lastShotLength,unit)
     const twins=new Map()
@@ -187,7 +192,7 @@ export class Renderer {
     const kick=flight && flight.age<.21 ? .214*Math.sin(Math.PI*Math.sqrt(flight.age/.21)) : 0
     const start=(assets.get('cannons/barrel_'+id)?muzzle(id):.915)-kick
     cannon(c,id,p,assets,angle,kick,superBall,time,!!preview,flight?.age,ghost)
-    if(!flight){
+    if(preview){
       if(hint && hint.events[0].angleRad!==aim?.events[0].angleRad)beam(c,p,hint,true,time,unit,txt,start)
       if(aim || guide)beam(c,p,aim || guide,false,time,unit,txt,start)
     }
@@ -201,6 +206,7 @@ export class Renderer {
       ribbon(c,p,track,flight.distance,assets.get('ui/'+projectile(id)),superBall,start,model.orbStyle,time)
     if(guide && state.id===1 && !superBall)tutorial(c,angle,time)
     this.effects.draw(c)
+    if(aim || hint || model.cancelling)aimFeedback(c,model,txt,time,unit)
     c.restore()
     if(!canvas.dataset.painted)canvas.dataset.painted=String(performance.now())
   }

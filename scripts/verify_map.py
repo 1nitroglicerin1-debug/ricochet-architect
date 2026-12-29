@@ -8,7 +8,7 @@ from pathlib import Path
 import threading
 
 from playwright.sync_api import sync_playwright
-from smoke import Server, ROOT
+from smoke import Server, ROOT, check_hud, target, launch_hint
 
 SDK = """
 const draw=CanvasRenderingContext2D.prototype.drawImage
@@ -60,10 +60,12 @@ def open_game(browser, url, w, h, lang, unlocked, errors):
         localStorage.setItem('{KEY}',JSON.stringify({json.dumps(old)}))""")
     page.goto(url)
     page.wait_for_function('window.log?.start===1')
+    check_hud(page)
     return page, old
 
 
 def layout(page):
+    check_hud(page)
     problems = page.evaluate(r"""() => {
       const bad=[]
       const d=document.documentElement
@@ -174,15 +176,11 @@ def meta(browser,url,errors):
     layout(page)
     assert page.evaluate('log.start===log.stop+1')
     angles=page.evaluate("""async date=>{
-      const {generateDaily}=await import('./src/core/daily.mjs?v=16')
+      const {generateDaily}=await import('./src/core/daily.mjs?v=17')
       return generateDaily(date).solution
     }""",date)
     for i,angle in enumerate(angles):
-        tap('#hint')
-        page.wait_for_selector('#arena[data-hint="true"]')
-        page.wait_for_function('a=>Math.abs(window.barrel-a)<1e-8',arg=angle)
-        tap('#fire')
-        page.wait_for_selector('#arena[data-flight="false"]')
+        launch_hint(page,angle)
         run=page.evaluate(SAVE+'.dailyRun')
         assert abs(math.degrees(run['shots'][-1]['angle'])-angle)<1e-8
         if not i:
@@ -229,17 +227,15 @@ def endless(browser,url,errors):
     cdp=page.context.new_cdp_session(page)
 
     def shoot(angle):
-        x,y=page.evaluate("""angle=>{
-          const c=document.querySelector('#arena'), r=c.getBoundingClientRect()
-          const u=Math.min(c.width/7.64,c.height/10.64)
-          return [r.x+r.width*(.5+3*Math.cos(angle)*u/c.width),
-                  r.y+r.height*(.5+(4.35-3*Math.sin(angle))*u/c.height)]
-        }""",math.radians(angle))
-        cdp.send('Input.dispatchTouchEvent',dict(type='touchStart',touchPoints=[dict(x=x,y=y)]))
-        cdp.send('Input.dispatchTouchEvent',dict(type='touchEnd',touchPoints=[]))
-        assert float(page.locator('#angle').inner_text()[:-1])==angle
+        x,y=target(page,angle,3)
+        cx,cy=target(page)
+        cdp.send('Input.dispatchTouchEvent',dict(type='touchStart',touchPoints=[dict(x=cx-35,y=cy-45)]))
+        cdp.send('Input.dispatchTouchEvent',dict(type='touchMove',touchPoints=[dict(x=x,y=y)]))
+        page.wait_for_selector('#arena[data-aim="true"]')
+        assert page.locator('#actions button:disabled').count()==4
         page.wait_for_function('a=>Math.abs(window.barrel-a)<1e-8',arg=angle)
-        tap('#fire')
+        cdp.send('Input.dispatchTouchEvent',dict(type='touchEnd',touchPoints=[]))
+        page.wait_for_selector('#arena[data-flight="true"]')
         fired=page.evaluate(SAVE+'.endlessRun?.shots.at(-1)?.angle')
         if fired is not None:
             assert abs(math.degrees(fired)-angle)<1e-8
@@ -257,11 +253,13 @@ def endless(browser,url,errors):
     for wave in (1,2):
         page.wait_for_selector(f'#arena[data-wave="{wave}"]')
         route=page.evaluate("""async run=>{
-          const {generateWave}=await import('./src/core/endless.mjs?v=16')
+          const {generateWave}=await import('./src/core/endless.mjs?v=17')
           return generateWave(run.seed,run.wave).solution
         }""",page.evaluate(SAVE+'.endlessRun'))
         for i,a in enumerate(route):
-            shoot(a)
+            launch_hint(page,a)
+            fired=page.evaluate(SAVE+'.endlessRun.shots.at(-1).angle')
+            assert abs(math.degrees(fired)-a)<1e-8
             if wave==1 and i==0:
                 shot=page.evaluate(SAVE+'.endlessRun')
                 balls=page.locator('#arena').get_attribute('data-balls')
@@ -272,17 +270,21 @@ def endless(browser,url,errors):
         layout(page)
         assert page.evaluate(SAVE+'.endlessBestWave')==wave
         assert page.evaluate('log.scores.at(-1)')==['endless',wave]
+        # The rewarded hint suppresses interstitials for the next 45 seconds.
+        page.evaluate('shift+=46000')
         tap('#next')
         page.wait_for_selector(f'#arena[data-wave="{wave+1}"]')
         assert page.evaluate('log.ads')==wave-1
     assert page.evaluate("!!sessionStorage.getItem('ricochet-architect-interstitial')")
+    elapsed=page.evaluate('shift')
     page.reload()
+    page.evaluate('ms=>shift=ms',elapsed)
     page.wait_for_selector('#arena[data-wave="3"]')
     assert page.evaluate(SAVE+'.endlessBestWave')==2
     assert page.evaluate(SAVE+'.stars')==saved['stars']
     tap('#restart')
     assert page.evaluate('log.ads')==0
-    page.evaluate('shift=91000')
+    page.evaluate('shift+=91000')
     tap('#restart')
     assert page.evaluate('log.ads')==1
     page.evaluate('shift+=91000')
@@ -301,6 +303,7 @@ def endless(browser,url,errors):
     layout(page)
     page.evaluate('window.rejectReward=true')
     tap('#continueWave')
+    assert page.evaluate('log.rewards')==3
     assert page.locator('#continueWave').is_visible()
     page.evaluate('window.rejectReward=false')
     tap('#continueWave')
@@ -343,6 +346,7 @@ if __name__=='__main__':
             browser=pw.chromium.launch()
             url=f'http://127.0.0.1:{server.server_port}/'
             atlas(browser,url,args.preview,errors)
+            meta(browser,url,errors)
             endless(browser,url,errors)
             browser.close()
             assert not errors,errors

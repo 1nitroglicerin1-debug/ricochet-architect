@@ -1,4 +1,4 @@
-import { generateWave } from './endless.mjs?v=16'
+import { generateWave } from './endless.mjs?v=17'
 
 const DAY=86400000
 export const today=()=>new Date().toISOString().slice(0,10)
