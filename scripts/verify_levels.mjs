@@ -3,7 +3,7 @@ import { levels } from '../src/core/levels.mjs'
 import { initialState, simulateShot, exposedFaces, isMob, polygon } from '../src/core/sim.mjs'
 import { waveHint } from '../src/core/endless.mjs'
 import { solve } from '../src/core/solver.mjs'
-import { RAD, CHAPTERS, MIN_ANGLE, MAX_ANGLE, BLAST, WIDTH, HEIGHT } from '../src/core/constants.mjs'
+import { cannonClear, RAD, CHAPTERS, MIN_ANGLE, MAX_ANGLE, BLAST, WIDTH, HEIGHT } from '../src/core/constants.mjs'
 
 // Give the player every reflection, all orbs and a clear board. A miss in
 // this relaxed model rules out a shortcut even after blocks have been broken.
@@ -34,6 +34,8 @@ function requiredBounces(start) {
 const minimum=[1,1,2,2,2,2,2,2, 2,2,2,2,2,3,3,3,
                2,2,2,2,3,3,3,3, 3,3,3,3,3,3,4,4]
 assert.equal(levels.length,64)
+for(const l of levels)for(const obj of [...l.items,...l.tiles])
+  assert.ok(cannonClear(obj),`cannon-clearance level ${l.id} at ${obj.id} (${obj.type})`)
 let min = Infinity, max = 0, allMax = 0
 for (const l of levels.slice(0,32)) {
   const {id} = l
@@ -135,4 +137,4 @@ for(const l of levels.slice(32)){
   assert.equal(state.balls,2)
   console.log(id,'par',par,'angles',solution.join(', '),'window',Math.min(...path.map(s=>s.width)))
 }
-console.log('PASS 64/64, corner-grazing=0, expansion tolerance ±0.6°')
+console.log('PASS 64/64, cannon-clearance=0 violations, corner-grazing=0, expansion tolerance ±0.6°')

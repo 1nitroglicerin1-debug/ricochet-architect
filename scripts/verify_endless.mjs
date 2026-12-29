@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { generateWave, fallbackWave, endlessUnlocked, waveHint } from '../src/core/endless.mjs'
 import { initialState, simulateShot, exposedFaces, isMob, devices } from '../src/core/sim.mjs'
-import { CHAPTERS, MIN_ANGLE, MAX_ANGLE, RAD } from '../src/core/constants.mjs'
+import { cannonClear, CHAPTERS, MIN_ANGLE, MAX_ANGLE, RAD } from '../src/core/constants.mjs'
 import { Platform, readSave } from '../src/sdk/yandex.js'
 import { translate } from '../src/ui/i18n.js'
 
@@ -11,6 +11,7 @@ for(const lang of ['en','tr'])assert.doesNotMatch(JSON.stringify(translate(lang)
 
 function check(level){
   const cells=[...level.tiles,...level.items]
+  for(const obj of cells)assert.ok(cannonClear(obj),`cannon-clearance wave ${level.wave} at ${obj.id}`)
   assert.equal(new Set(cells.map(i=>i.id)).size,cells.length)
   assert.ok(cells.every(i=>i.x>=0 && i.x<7 && i.y>=0 && i.y<8))
   assert.ok(level.items.some(isMob))
@@ -66,9 +67,12 @@ for(const name of [...devices,'volatile','splitter','twins','shield'])assert.ok(
 assert.ok(boards.size>90 && portals>40 && mirrors>70)
 const avg=times.reduce((a,b)=>a+b)/times.length,max=Math.max(...times)
 assert.ok(max<40,'maximum generation time '+max+' ms')
-console.log('PASS 100/100, corner-grazing=0, distinct='+boards.size,'portals='+portals,'mirrors='+mirrors,
+console.log('PASS 100/100, cannon-clearance=0 violations, corner-grazing=0, distinct='+boards.size,'portals='+portals,'mirrors='+mirrors,
   'avg='+avg.toFixed(3)+'ms','max='+max.toFixed(3)+'ms')
 check(fallbackWave(50))
+const v2=generateWave(821,5,2)
+assert.deepEqual(v2.solution,[107.6,90,66.6])
+check(v2)
 
 // Saves predating the eight-biome rotation must replay the original wave.
 const legacy={unlockedLevel:32,stars:Array(32).fill(3),playingEndless:true,
@@ -80,6 +84,10 @@ assert.equal(save.unlockedLevel,33)
 assert.equal(save.endlessRun.generator,1)
 assert.equal(generateWave(821,5,save.endlessRun.generator).chapterId,'forest')
 assert.equal(generateWave(821,5).chapterId,'sunken')
+for(const generator of [2,3]){
+  legacy.endlessRun.generator=generator
+  assert.equal(readSave().endlessRun.generator,generator)
+}
 legacy.stars[31]=0
 assert.equal(readSave().unlockedLevel,32)
 delete globalThis.localStorage

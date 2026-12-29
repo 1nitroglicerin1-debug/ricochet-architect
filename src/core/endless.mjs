@@ -1,10 +1,10 @@
-import { CHAPTERS, RAD, cannonX, cannonY, BLAST } from './constants.mjs?v=14'
-import { initialState, simulateShot, exposedFaces } from './sim.mjs?v=14'
-import { parse, levels } from './levels.mjs?v=14'
-import { stateKey } from './solver.mjs?v=14'
+import { CHAPTERS, RAD, cannonX, cannonY, BLAST, cannonClear } from './constants.mjs?v=15'
+import { initialState, simulateShot, exposedFaces } from './sim.mjs?v=15'
+import { parse, levels } from './levels.mjs?v=15'
+import { stateKey } from './solver.mjs?v=15'
 
 export const endlessUnlocked = save => save.unlockedLevel >= 4
-export const newRun = seed => ({seed:seed>>>0, generator:2, wave:1, shots:[], continued:false})
+export const newRun = seed => ({seed:seed>>>0, generator:3, wave:1, shots:[], continued:false})
 export const nextWave = run => ({...newRun(run.seed), wave:run.wave+1})
 
 function random(seed,wave){
@@ -142,9 +142,15 @@ const encounters=[
   [51,52,54,55,54],
   [58,61,63,64,63]
 ]
-function encounter(rand,wave,chapter){
+function encounter(rand,wave,chapter,generator){
   const pool=encounters[chapter-4], cycle=Math.floor((wave-1)/8)
-  const source=levels[pool[cycle<pool.length?cycle:rand(pool.length)]-1]
+  let source=levels[pool[cycle<pool.length?cycle:rand(pool.length)]-1]
+  // Rebuild an in-progress v2 wave with the original cells and RNG sequence.
+  // Mount the badge sideways so even this older layout clears the barrel.
+  if(generator===2 && source.id===35){
+    source={...source,solution:[72.4,90,113.4],items:source.items.map(i=>
+      i.id==='44'?{...i,id:'37',x:3,y:7,sideBadge:true}:i)}
+  }
   const mirror=rand(2)
   function flip(t){
     if(!mirror)return {...t}
@@ -183,6 +189,7 @@ function encounter(rand,wave,chapter){
 function validate(candidate,wave,legacy=false){
   if(!candidate)return null
   const {tiles,items,angles}=candidate
+  if(!items.every(cannonClear) || !tiles.every(cannonClear))return null
   const level={id:'endless', wave, chapterId:CHAPTERS[(wave-1)%(legacy?4:CHAPTERS.length)], tiles,items,
     maxBalls:7, fifoLimit:wave>=5?3:2}
   const solution=candidate.ordered ? checkRoute(initialState(level),angles) : solveWave(initialState(level),angles)
@@ -197,14 +204,14 @@ export function fallbackWave(wave,legacy=false){
   return level
 }
 
-export function generateWave(runSeed,waveNumber,generator=2){
+export function generateWave(runSeed,waveNumber,generator=3){
   if(!Number.isInteger(runSeed) || !Number.isSafeInteger(waveNumber) || waveNumber<1)
     throw RangeError('Invalid Endless seed or wave')
   const rand=random(runSeed,waveNumber)
   const chapter=(waveNumber-1)%CHAPTERS.length, legacy=generator===1
   if(!legacy && chapter>=4){
     for(let i=0;i<6;i++){
-      const level=validate(encounter(rand,waveNumber,chapter),waveNumber)
+      const level=validate(encounter(rand,waveNumber,chapter,generator),waveNumber)
       if(level)return level
     }
   }

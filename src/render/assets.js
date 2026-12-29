@@ -1,6 +1,6 @@
-import { CHAPTERS, WIDTH, HEIGHT } from '../core/constants.mjs?v=14'
+import { CHAPTERS, WIDTH, HEIGHT } from '../core/constants.mjs?v=15'
 
-import { devices } from '../core/sim.mjs?v=14'
+import { devices } from '../core/sim.mjs?v=15'
 
 const newBiomes=CHAPTERS.slice(4)
 const ui=['btn_undo','btn_hint','btn_super','btn_restart','btn_pause','star_full','star_empty','ad_badge'].map(k=>'ui/'+k)
@@ -17,7 +17,7 @@ export const manifest=[
   ...CHAPTERS.flatMap(id=>[...chapter(id),'bg/bg_'+id,'bg/bg_'+id+'_mobile'])
 ].map(key=>key+'.webp')
 
-export const assetVersion=14
+export const assetVersion=15
 const root = new URL('../../assets/',import.meta.url)
 async function readManifest() {
   try {

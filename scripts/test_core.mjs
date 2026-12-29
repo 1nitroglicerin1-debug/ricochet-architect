@@ -2,9 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { initialState, simulateShot, exposedFaces } from '../src/core/sim.mjs'
-import { MAX_BOUNCES, EPS, RAD, cannonX, cannonY } from '../src/core/constants.mjs'
+import { MAX_BOUNCES, EPS, RAD, cannonX, cannonY, cannonClear } from '../src/core/constants.mjs'
 import { stateKey } from '../src/core/solver.mjs'
 import { parse, levels } from '../src/core/levels.mjs'
+import { Playback } from '../src/render/playback.js'
+import { Sound } from '../src/audio/sound.js'
 import { Effects } from '../src/render/effects.js'
 import { manifest, assetVersion, projectile } from '../src/render/assets.js'
 
@@ -352,4 +354,82 @@ test('split cooldown survives a direct return on both branches',()=>{
   const returning=s.segments.filter(z=>z.y2>z.y)
   assert.equal(returning.length,2)
   for(const z of returning)near(z.x+(6.86-z.y)*(z.x2-z.x)/(z.y2-z.y),3.5)
+})
+
+test('cannon exclusion checks centres, corridor boundaries and the original level 35 badge',()=>{
+  assert.equal(cannonClear(item('bomb',3,7.12)),false)
+  assert.equal(cannonClear(item('oneway_gate',4.25,7.16)),false)
+  assert.equal(cannonClear(item('oneway_gate',4.25,7.15)),true)
+  assert.equal(cannonClear(item('mob_2',3,7)),false)
+  assert.equal(cannonClear(item('mob_3',2,7)),true)
+  assert.ok(levels[34].items.every(cannonClear))
+})
+
+test('hit-stop groups simultaneous impacts, caps at 120 ms and preserves the shot log',()=>{
+  const shot={segments:[],events:[0,0,1,2,3,4,5,6].map(distance=>({distance})),distance:18}
+  const copy=structuredClone(shot)
+  for(const fps of [20,60,144]){
+    const f=new Playback(shot),seen=[]
+    const onEvent=e=>{seen.push(e);f.impact()}
+    f.advance(0,onEvent)
+    assert.equal(seen.length,0)
+    f.advance(.025,onEvent)
+    near(f.distance,0)
+    near(f.stopBudget,.09)
+    while(!f.advance(1/fps,onEvent))assert.ok(f.age<1.13)
+    assert.ok(f.age>=1.12-1e-8 && f.age<=1.12+1/fps)
+    assert.deepEqual(seen,shot.events)
+    assert.deepEqual(shot,copy)
+  }
+})
+
+test('finisher scales only playback for 260 ms, then returns to full speed',()=>{
+  const shot=run('136')
+  const original=structuredClone(shot)
+  const f=new Playback(shot)
+  const onEvent=e=>{if(e.type==='MOB_HIT')f.slow=.26}
+  const hit=shot.events.find(e=>e.type==='MOB_HIT').distance
+  f.advance(hit/18+.26,onEvent)
+  near(f.distance,hit+18*.38*.26)
+  f.advance(.05,onEvent)
+  near(f.distance,hit+18*(.38*.26+.05))
+  assert.deepEqual(shot,original)
+})
+
+test('bounce tones saturate at ten pentatonic steps and respect mute',()=>{
+  const s=new Sound(),hz=[]
+  s.play('BOUNCE')
+  s.ctx={state:'running'}
+  s.tone=f=>hz.push(f)
+  s.play('SHOT_FIRED')
+  for(const semitone of [0,2,4,7,9,12,14,16,19,21,21]){
+    s.play('MOB_HIT')
+    hz.length=0
+    s.play('BOUNCE')
+    near(hz[0],330*2**(semitone/12))
+  }
+  s.play('SHOT_FIRED')
+  hz.length=0
+  s.play('BOUNCE',true)
+  near(hz[0],330)
+  assert.equal(hz.length,4)
+  s.mute(true)
+  s.play('LEVEL_WIN')
+  assert.equal(hz.length,4)
+})
+
+test('normal sparks, directional shake and one transient chain banner',()=>{
+  const fx=new Effects()
+  fx.emit({type:'BOUNCE',x:3,y:4,nx:-1,ny:0},{metal:true})
+  assert.equal(fx.sparks.length,7)
+  assert.ok(fx.sparks.every(s=>s.dx<0))
+  fx.emit({type:'SPORE_BURST',x:3,y:4},{incoming:{x:1,y:4,x2:3,y2:4}})
+  assert.deepEqual(fx.offset(),[4,0])
+  assert.equal(fx.rings.length,1)
+  for(const y of [0,3,4])fx.label({x:0,y},'CHAIN!',true)
+  assert.equal(fx.labels.length,1)
+  for(let n=0;n<3;n++)fx.advance(.05)
+  assert.deepEqual(fx.offset(),[0,0])
+  for(let n=0;n<11;n++)fx.advance(.05)
+  assert.equal(fx.active,false)
 })

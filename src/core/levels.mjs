@@ -1,4 +1,4 @@
-import { CHAPTERS } from './constants.mjs?v=14'
+import { CHAPTERS } from './constants.mjs?v=15'
 
 const types = {
   w: 'wall', o: 'obsidian', f: 'fragile_block', e: 'energy_orb',
@@ -82,7 +82,7 @@ const expansion = [
   // Sunken Temple
   ['w02 w03 w13 TL23 TR43 w53 w63 w62 w06 w16 w56 w66 g36N 232 115', [90, 113.4], 'gate'],
   ['w01 w11 TL12 TR52 w51 w61 w32 w33 w65 w66 w05 w06 g26N 214 u36 227', [93.2, 113.4], 'bumper'],
-  ['w01 w11 w51 w61 TL23 TR43 w06 w16 w56 w66 g36N 232 114E u46 237', [72.4, 90, 113.4], 'shield'],
+  ['w01 w11 w51 w61 TL23 TR43 w06 w16 w56 w66 g36N 232 114E u46 244', [90, 81.4, 113.4], 'shield'],
   ['w01 w02 w12B TL22 w54 w55 w65 w16 w17 w07 g46N 243 136S g25W 247', [130, 125, 86.8, 132.8]],
   ['w15 w16 w06 w55 w56 w66 w02 w12B w52 w62 TL23 TR43 g37N 333 134N', [80, 90, 82.2]],
   ['w02 TL12 w01 w34 w35 w36B w55 w65 w66 w17 w07 g26N 213N u46 e47 357', [108.4, 66.4]],

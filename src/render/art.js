@@ -1,7 +1,7 @@
-import { oval,rect,poly,grad,glow,seedRandom,spark } from './draw.js?v=14'
-import { nineSlice } from './assets.js?v=14'
-import { exposedFaces,polygon,direction,activeBarrier,devices } from '../core/sim.mjs?v=14'
-import { WIDTH,HEIGHT,cannonX,cannonY,RADIUS,RAD } from '../core/constants.mjs?v=14'
+import { oval,rect,poly,grad,glow,seedRandom,spark } from './draw.js?v=15'
+import { nineSlice } from './assets.js?v=15'
+import { exposedFaces,polygon,direction,activeBarrier,devices } from '../core/sim.mjs?v=15'
+import { WIDTH,HEIGHT,cannonX,cannonY,RADIUS,RAD,medalOffset } from '../core/constants.mjs?v=15'
 
 const ink='#0b2431', gold=['#fff5b0','#ffbe32','#ac5719']
 function jewel(c,x,y,size,color) {
@@ -638,7 +638,7 @@ function charge(c,beam,time,aiming,superBall,age){
   }
 }
 
-export function cannon(c,id,p,assets,angle,kick,superBall,time,aiming,age) {
+export function cannon(c,id,p,assets,angle,kick,superBall,time,aiming,age,ghost) {
   c.save(); c.translate(cannonX,cannonY)
   const [hi,mid,lo]=superBall?['#ffebff','#c979ff','#631abf']:p.gun
   const base=assets.get('cannons/base_'+id),barrel=assets.get('cannons/barrel_'+id)
@@ -670,6 +670,14 @@ export function cannon(c,id,p,assets,angle,kick,superBall,time,aiming,age) {
     oval(c,0,0,.29,.29,'#090918',p.metal[0]+'72',.02)
   }
   protractor(c,p,aiming)
+  if(ghost!=null){
+    c.save();c.rotate(-ghost)
+    const mark=[.73,0,.96,0]
+    poly(c,mark,null,'#192139',.072)
+    poly(c,mark,null,'#c4faff',.038)
+    oval(c,.96,0,.038,.038,'#edffff')
+    c.restore()
+  }
   c.save(); c.rotate(Math.PI/2-angle); c.translate(0,kick)
   if(barrel){
     const pivot=axle[id], height=barrelHeight[id]
@@ -798,9 +806,9 @@ export function getSpriteAura(img,color,glowPx=4) {
   return out
 }
 
-function medallion(c,n) {
+function medallion(c,n,item) {
   c.save()
-  c.translate(0,.451)
+  c.translate(...medalOffset(item))
   const shield=[-.26,-.12,-.14,-.15,0,-.183,.14,-.15,.26,-.12,.24,.068,.15,.142,0,.192,-.15,.142,-.24,.068]
   poly(c,shield,grad(c,-.18,.37,['#fff6b0','#dd943b','#9c501f','#ffce60']),'#321c22',.044)
   c.save();c.scale(.87,.78)
@@ -893,7 +901,7 @@ export function entity(c,i,id,assets,time,reaction,unit,txt,tick,motion=0) {
       jewel(c,.29,-.29,.138,'#9956ff')
       spark(c,.3,-.31,.058,'#fff')
     }
-    if(n>1)medallion(c,n)
+    if(n>1)medallion(c,n,i)
   } else if(devices.includes(i.type)){
     device(c,i,img,tick,motion)
   } else if(img){

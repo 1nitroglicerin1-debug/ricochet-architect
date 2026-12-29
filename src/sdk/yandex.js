@@ -1,4 +1,4 @@
-import { LEVEL_COUNT } from '../core/constants.mjs?v=14'
+import { LEVEL_COUNT } from '../core/constants.mjs?v=15'
 
 const KEY='ricochet-architect'
 function readRun(run){
@@ -6,7 +6,7 @@ function readRun(run){
      !Number.isSafeInteger(run.wave) || run.wave<1 || !Array.isArray(run.shots) ||
      run.shots.length>8 || !run.shots.every(s=>Number.isFinite(s?.angle) &&
        s.angle>0 && s.angle<Math.PI && typeof s.superBall==='boolean'))return null
-  return {seed:run.seed,generator:run.generator===2?2:1,wave:run.wave,shots:run.shots,continued:run.continued===true}
+  return {seed:run.seed,generator:[2,3].includes(run.generator)?run.generator:1,wave:run.wave,shots:run.shots,continued:run.continued===true}
 }
 export function readSave(){
   let s

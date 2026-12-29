@@ -1,58 +1,109 @@
-import { isMob } from '../core/sim.mjs?v=14'
-import { Effects } from './effects.js?v=14'
-import { projectile } from './assets.js?v=14'
-import { biomes } from '../themes/biomes.mjs?v=14'
-import { surface,prism,entity,cannon,badge,muzzle } from './art.js?v=14'
-import { oval,poly,glow,spark } from './draw.js?v=14'
-import { scenery } from './scenery.js?v=14'
-import { WIDTH,HEIGHT,cannonX,cannonY } from '../core/constants.mjs?v=14'
+import { isMob } from '../core/sim.mjs?v=15'
+import { Effects } from './effects.js?v=15'
+import { projectile } from './assets.js?v=15'
+import { biomes } from '../themes/biomes.mjs?v=15'
+import { surface,prism,entity,cannon,badge,muzzle } from './art.js?v=15'
+import { oval,poly,glow,spark } from './draw.js?v=15'
+import { scenery } from './scenery.js?v=15'
+import { WIDTH,HEIGHT,cannonX,cannonY } from '../core/constants.mjs?v=15'
 
 const hue=(p,m)=>m===1?p.beam:m===2?'#29f1f0':m===3?'#fb75ff':'#fff352'
 
-function beam(c,p,shot,mode,distance,time,unit,txt,start,orb) {
+function ghostAim(c,angle,length,unit){
+  if(length<=.85)return
   c.save()
-  const guide=mode==='hint', flying=mode==='flight'
-  if(guide)c.globalAlpha=.68+.25*Math.sin(time*5)
+  c.translate(cannonX,cannonY)
+  c.rotate(-angle)
+  c.globalAlpha=.22
+  c.setLineDash([.14,.11])
+  const line=[.86,0,length,0]
+  poly(c,line,null,'#13152b',3.3/unit)
+  poly(c,line,null,'#f3ffff',1.8/unit)
+  c.restore()
+}
+
+function beam(c,p,shot,hint,time,unit,txt,start) {
+  c.save()
+  if(hint)c.globalAlpha=.68+.25*Math.sin(time*5)
   const ends=new Map()
-  if(!flying)for(const s of shot.segments)ends.set(s.ballId,s)
+  for(const s of shot.segments)ends.set(s.ballId,s)
   for(const s of shot.segments) {
-    if(distance<s.distance)break
-    const f=Math.min(1,(distance-s.distance)/s.length)
-    const x=s.x+(s.x2-s.x)*f,y=s.y+(s.y2-s.y)*f
     const trim=s.distance===0 && s.ballId===0 ? start/s.length : 0
-    if(f<trim)continue
-    const line=[s.x+(s.x2-s.x)*trim,s.y+(s.y2-s.y)*trim,x,y],color=s.shard?'#b6ff62':hue(p,s.mult)
+    if(trim>1)continue
+    const {x2:x,y2:y}=s
+    const line=[s.x+(x-s.x)*trim,s.y+(y-s.y)*trim,x,y],color=s.shard?'#b6ff62':hue(p,s.mult)
     const w=s.shard?.035:.063+.018*Math.min(4,s.mult-1)
-    if(!flying){
-      poly(c,line,null,color+'39',w*1.6)
-      c.setLineDash([.026,.219]); c.lineDashOffset=-time*.38
-      poly(c,line,null,'#1c1b29a6',w*2.35)
-    }
+    poly(c,line,null,color+'39',w*1.6)
+    c.setLineDash([.026,.219]); c.lineDashOffset=-time*.38
+    poly(c,line,null,'#1c1b29a6',w*2.35)
     poly(c,line,null,color+'44',w*2.7)
     poly(c,line,null,color,w*1.5)
     poly(c,line,null,'#fffdeb',w*.63)
     c.setLineDash([])
-    if(f<1 || ends.get(s.ballId)===s) {
+    if(ends.get(s.ballId)===s){
       glow(c,x,y,.51,color+'c4')
-      // Physics traces the beam centre. Mark it even under the cosmetic orb.
-      if(flying && orb && !s.shard)c.drawImage(orb,x-.125,y-.125,.25,.25)
-      if(!flying)oval(c,x,y,.128,.128,'#1c1b29bf')
-      oval(c,x,y,flying?.035:.09,flying?.035:.09,'white',color,.015)
+      oval(c,x,y,.128,.128,'#1c1b29bf')
+      oval(c,x,y,.09,.09,'white',color,.015)
     }
   }
   c.restore()
   for (const e of shot.events){
-    if(e.distance>distance)break
     if(e.type==='BALL_SPLIT' || e.type==='SPORE_BURST')spark(c,e.x,e.y,.17,'#fff9cd')
     if(['BOUNCE','ORB_BOOST','PAD_BOOST','GATE_PASS'].includes(e.type)) {
       oval(c,e.x,e.y,.112,.112,'#192030cb',hue(p,e.mult),.028)
       spark(c,e.x,e.y,.16,'#fff')
       badge(c,e.x+(e.nx||0)*.46,e.y+(e.ny||0)*.38-.24,txt.mult(e.mult),hue(p,e.mult),unit)
     }
-  }
-  if(!flying)for(const e of shot.events){
     if(e.type==='PRISM_PLACED' && shot.nextState.prisms.some(p=>p.id===e.id))prism(c,e,true,false,time)
   }
+}
+
+// Sample by path length, independent of frame rate. Keep exact corners and
+// cut the ribbon at portal exits, even when several balls share a clock.
+function ribbon(c,p,track,distance,orb,superBall,start){
+  let j=track.length-1
+  while(j>=0 && track[j].distance>distance)j--
+  if(j<0)return
+  const head=track[j], {mult,shard}=head
+  if(distance>head.distance+head.length+1e-8)return
+  const min=head.ballId===0?start:0
+  if(distance<min)return
+  const points=[]
+  const stride=shard?.075:.16
+  let d=distance
+  while(points.length<16 && j>=0){
+    const s=track[j], t=Math.min(1,(d-s.distance)/s.length)
+    points.push({x:s.x+(s.x2-s.x)*t,y:s.y+(s.y2-s.y)*t})
+    if(d<=min)break
+    if(d<=s.distance){
+      const prev=track[--j]
+      if(!prev || Math.hypot(s.x-prev.x2,s.y-prev.y2)>.001)break
+    }
+    d=Math.max(min,track[j].distance,d-stride)
+  }
+  const [outer,inner]=shard?['#75e635','#efffa6']:superBall?['#00e9a1','#ffdc48']:
+    mult>=3?['#ae45ff','#ffbf39']:mult===2?['#00dee9','#99ffff']:[p.frame[1],'#ffcf57']
+  const size=shard?.45:superBall?1.26:1+.1*Math.min(mult-1,3)
+  const {x,y}=points[0]
+  c.save()
+  for(const [color,w] of [[outer+'52',.43],[outer,.26],[inner,.145],['#fffce3',.058]]){
+    // Round joins hide the seams between progressively thinner sections.
+    c.strokeStyle=color
+    for(let i=points.length-1;i>0;i--){
+      const a=points[i],b=points[i-1]
+      const f=1-(i-.5)/points.length
+      c.lineWidth=w*size*f
+      c.globalAlpha=Math.min(1,f*2.2)
+      c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.stroke()
+    }
+  }
+  c.globalAlpha=1
+  glow(c,x,y,.52*size,outer+'eb')
+  const r=shard?.068:.138
+  oval(c,x,y,r,r,'#fff9d8',inner,.026)
+  if(orb && !shard)c.drawImage(orb,x-r,y-r,2*r,2*r)
+  oval(c,x,y,.035,.035,'white')
+  c.restore()
 }
 
 function tutorial(c,angle,time) {
@@ -116,13 +167,15 @@ export class Renderer {
       this.tiles=state.tiles
     }
     c.clearRect(0,0,canvas.width,canvas.height)
-    const [dx,dy]=this.effects.offset()
+    const [dx,dy]=aim && !flight?[0,0]:this.effects.offset()
     c.save()
-    c.translate(Math.round(dx*dpr),Math.round(dy*dpr))
+    c.translate(dx*dpr,dy*dpr)
     c.drawImage(cache,0,0)
     c.transform(u,0,0,u,(canvas.width-WIDTH*u)/2,(canvas.height-HEIGHT*u)/2)
     c.lineJoin='round'; c.lineCap='round'
     const preview=aim || hint || guide
+    const ghost=!flight && !model.victoryPending && state.status==='playing'?model.lastShotAngle:null
+    if(ghost!=null)ghostAim(c,ghost,model.lastShotLength,unit)
     const twins=new Map()
     for(const i of state.items){
       if(i.linkId==null)continue
@@ -151,10 +204,10 @@ export class Renderer {
     for(const item of state.prisms)prism(c,item,false,preview?.events.some(e=>e.type==='PRISM_EVICTED' && e.id===item.id),time)
     const kick=flight && flight.age<.21 ? .214*Math.sin(Math.PI*Math.sqrt(flight.age/.21)) : 0
     const start=(assets.get('cannons/barrel_'+id)?muzzle(id):.915)-kick
-    cannon(c,id,p,assets,angle,kick,superBall,time,!!preview,flight?.age)
+    cannon(c,id,p,assets,angle,kick,superBall,time,!!preview,flight?.age,ghost)
     if(!flight){
-      if(hint && hint.events[0].angleRad!==aim?.events[0].angleRad)beam(c,p,hint,'hint',Infinity,time,unit,txt,start)
-      if(aim || guide)beam(c,p,aim || guide,'preview',Infinity,time,unit,txt,start)
+      if(hint && hint.events[0].angleRad!==aim?.events[0].angleRad)beam(c,p,hint,true,time,unit,txt,start)
+      if(aim || guide)beam(c,p,aim || guide,false,time,unit,txt,start)
     }
     // Keep dotted guides behind the target and its medallion. Live balls fly above it.
     for(const i of state.items)if(isMob(i)){
@@ -162,7 +215,8 @@ export class Renderer {
       const reaction=match('MOB_HIT') && !match('LINK_REVIVE')?'MOB_HIT':match('SHIELD_BLOCK')?'SHIELD_BLOCK':null
       entity(c,i,id,assets,time,reaction,unit,txt)
     }
-    if(flight)beam(c,p,flight.shot,'flight',flight.distance,time,unit,txt,start,assets.get('ui/'+projectile(id)))
+    if(flight)for(const track of flight.tracks.values())
+      ribbon(c,p,track,flight.distance,assets.get('ui/'+projectile(id)),superBall,start)
     if(guide && state.id===1 && !superBall)tutorial(c,angle,time)
     this.effects.draw(c)
     c.restore()

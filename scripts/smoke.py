@@ -297,7 +297,10 @@ def smoke(browser, url, w, h, out):
     wait('balls', 3)
     page.locator('#next').wait_for()
     wait('victoryPending', 'false')
-    click('next')
+    if mobile:
+        click('next')
+    else:
+        page.keyboard.press('Enter' if w == 1280 else 'Space')
     wait('level', 2)
     assert page.evaluate('counts.ad===2')
     page.evaluate('window.failAd=true')

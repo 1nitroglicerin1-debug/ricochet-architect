@@ -1,14 +1,15 @@
-import { RAD, MIN_ANGLE, MAX_ANGLE } from './core/constants.mjs?v=14'
-import { levels } from './core/levels.mjs?v=14'
-import { initialState, simulateShot, isMob } from './core/sim.mjs?v=14'
-import { endlessUnlocked, generateWave, newRun, nextWave } from './core/endless.mjs?v=14'
-import { Platform, readSave, writeSave } from './sdk/yandex.js?v=14'
-import { Sound } from './audio/sound.js?v=14'
-import { AssetManager } from './render/assets.js?v=14'
-import { Renderer } from './render/renderer.js?v=14'
-import { Hud } from './ui/hud.js?v=14'
-import { translate, languages } from './ui/i18n.js?v=14'
-import { requestAngle } from './ui/hint.js?v=14'
+import { RAD, MIN_ANGLE, MAX_ANGLE } from './core/constants.mjs?v=15'
+import { levels } from './core/levels.mjs?v=15'
+import { initialState, simulateShot, isMob } from './core/sim.mjs?v=15'
+import { endlessUnlocked, generateWave, newRun, nextWave } from './core/endless.mjs?v=15'
+import { Platform, readSave, writeSave } from './sdk/yandex.js?v=15'
+import { Sound } from './audio/sound.js?v=15'
+import { AssetManager } from './render/assets.js?v=15'
+import { Renderer } from './render/renderer.js?v=15'
+import { Playback, FINISH_TIME, FINISH_RATE } from './render/playback.js?v=15'
+import { Hud } from './ui/hud.js?v=15'
+import { translate, languages } from './ui/i18n.js?v=15'
+import { requestAngle } from './ui/hint.js?v=15'
 
 const canvas=document.querySelector('#arena')
 const assets=new AssetManager(),sound=new Sound(),sdk=new Platform(),save=readSave()
@@ -30,7 +31,7 @@ function markInterstitial(){
   try {sessionStorage.setItem(INTERSTITIAL_KEY,String(lastInterstitialAt))} catch {}
 }
 const model={
-  mode:null, busy:false, superBall:false,
+  mode:null, busy:false, superBall:false, lastShotAngle:null,
   // A hybrid laptop can have touch points while the primary pointer is a mouse.
   touch:matchMedia('(pointer:coarse)').matches ||
     (navigator.maxTouchPoints>0 && !matchMedia('(pointer:fine)').matches),
@@ -115,10 +116,11 @@ window.addEventListener('resize',()=>{
   if(model.mode==='map')refresh()
   loadArt()
 })
-function loadState(state){
+function loadState(state,lastShot){
   renderer.effects.clear()
   previousMenu=null
   Object.assign(model,{state,aim:null,hint:null,flight:null,
+    lastShotAngle:lastShot?.events[0].angleRad ?? null,lastShotLength:lastShot?.segments[0]?.length ?? 0,
     mode:state.status==='playing'?null:state.status,victoryPending:null,superBall:false,angle:Math.PI/2})
   guide();refresh()
   loadArt()
@@ -133,16 +135,18 @@ function startRun(run=newRun(crypto.getRandomValues(new Uint32Array(1))[0])){
   let state=initialState(generateWave(run.seed,run.wave,run.generator))
   // Replay inputs instead of trusting a serialized board or collision state.
   if(run.continued)state.balls++
+  let lastShot
   for(const {angle,superBall} of run.shots){
     if(state.status!=='playing')return startRun({...newRun(run.seed),wave:run.wave})
     history.push({state,angle,superBall})
-    state=simulateShot(state,angle,{superBall}).nextState
+    lastShot=simulateShot(state,angle,{superBall})
+    state=lastShot.nextState
   }
   save.playingEndless=true
   save.endlessRun=run
   if(state.status==='win')recordWave(state.wave)
   writeSave(save)
-  loadState(state)
+  loadState(state,lastShot)
 }
 function recordWave(wave){
   if(wave<=save.endlessBestWave)return
@@ -173,7 +177,7 @@ function undo(){
   }else save.stock=lastShot.stock
   writeSave(save)
   renderer.effects.clear()
-  Object.assign(model,{...lastShot,mode:null,aim:null,hint:null})
+  Object.assign(model,{...lastShot,mode:null,aim:null,hint:null,lastShotAngle:null,lastShotLength:0})
   if(model.touch)preview(lastShot.angle)
   guide();refresh()
 }
@@ -208,8 +212,8 @@ async function bonus(key){
 }
 
 function action(key,value){
+  if(isPaused() || model.busy || drag)return
   sound.unlock()
-  if(model.busy || drag)return
   if((model.flight || model.victoryPending) && !['pause','resume','map','chapter','endless','select','back','language','sound'].includes(key))return
   switch(key){
     case 'aimLeft':
@@ -268,13 +272,15 @@ function action(key,value){
   guide();refresh()
 }
 function fire(shot){
-  const {state,angle,superBall}=model
+  const {state,superBall}=model,angle=shot.events[0].angleRad
   history.push({state,angle,superBall,stock:save.stock})
   if(superBall)save.stock--
-  if(state.wave)save.endlessRun.shots.push({angle:shot.events[0].angleRad,superBall})
+  if(state.wave)save.endlessRun.shots.push({angle,superBall})
   if(state.wave || superBall)writeSave(save)
   model.state={...state,balls:state.balls-1}
-  model.flight={shot,age:0,distance:0,index:0,freeze:0}
+  model.lastShotAngle=angle
+  model.lastShotLength=shot.segments[0]?.length ?? 0
+  model.flight=new Playback(shot)
   model.aim=model.guide=model.hint=null
   refresh()
 }
@@ -300,31 +306,45 @@ function settleVictory(dt){
   refresh()
   sound.play('LEVEL_WIN')
 }
+function playEvent(e){
+  if(e.type==='LEVEL_WIN')return
+  const {flight:f,state}=model
+  const item=state.items.find(i=>i.id===e.id)
+  const placed=e.type==='PRISM_PLACED'
+  const metal=(placed || e.type==='BOUNCE') && (e.id.endsWith(':D') ||
+    item?.type==='anemone_bumper' || item?.type==='clock_gear')
+  const kill=e.type==='MOB_HIT'
+  const blast=e.type==='BOMB_EXPLODE' || e.type==='SPORE_BURST'
+  if(kill)f.kills++
+  if(blast)f.bursts++
+  const heavy=blast || e.type==='BALL_SPLIT' || e.type==='SHIELD_BLOCK' ||
+    (kill && (item.shieldDir!=null || item.type!=='mob_1' || f.kills>=2))
+  const finish=kill && f.shot.nextState.status==='win' && !state.items.some(i=>i!==item && isMob(i))
+  if(heavy)f.impact()
+  if(finish)f.slow=FINISH_TIME
+  sound.play(e.type,metal)
+  const incoming=(heavy || placed) && f.tracks.get(e.ballId)?.find(s=>
+    Math.abs(s.distance+s.length-e.distance)<1e-7)
+  const contact=incoming && placed?{...e,x:incoming.x2,y:incoming.y2}:e
+  renderer.effects.emit(contact,{metal,heavy,incoming,finish})
+  if(['BOUNCE','ORB_BOOST','PAD_BOOST','GATE_PASS'].includes(e.type))
+    renderer.effects.label(e,txt.mult(e.mult))
+  if((blast && f.bursts===2) || (kill && f.kills>=2)){
+    const perfect=finish && f.shot.nextState.maxBalls-f.shot.nextState.balls<=state.par
+    const chain=blast || e.blast || f.kills>2
+    renderer.effects.label(e,perfect?txt.perfect:chain?txt.chain:txt.double,true)
+  }
+  if(e.type==='RELAY_TURN')state.items=state.items.map(i=>i.id===e.id?{...i,angle:e.angle}:i)
+  if(e.type==='PHASE_SHIFT')state.tick=e.tick
+  if(placed)state.prisms=[...state.prisms,e]
+  if(e.type==='PRISM_EVICTED')state.prisms=state.prisms.filter(p=>p.id!==e.id)
+  if(kill || blast || e.type==='ORB_BOOST')state.items=state.items.filter(i=>i.id!==e.id)
+  if(e.type==='BLOCK_CRACK')state.tiles=state.tiles.filter(t=>t.id!==e.id)
+  if(finish)beginVictory(f.shot.nextState)
+}
 function play(dt){
   const f=model.flight
-  f.age+=dt
-  if(f.freeze>0){f.freeze-=dt;return}
-  f.distance+=dt*18
-  const events=f.shot.events
-  while(f.index<events.length && events[f.index].distance<=f.distance){
-    const e=events[f.index++]
-    if(e.type==='LEVEL_WIN')continue
-    sound.play(e.type);renderer.effects.emit(e)
-    if(e.type==='RELAY_TURN')model.state.items=model.state.items.map(i=>i.id===e.id?{...i,angle:e.angle}:i)
-    if(e.type==='PHASE_SHIFT')model.state.tick=e.tick
-    if(e.type==='PRISM_PLACED')model.state.prisms=[...model.state.prisms,e]
-    if(e.type==='PRISM_EVICTED')model.state.prisms=model.state.prisms.filter(p=>p.id!==e.id)
-    if(['MOB_HIT','BOMB_EXPLODE','ORB_BOOST','SPORE_BURST'].includes(e.type)){
-      model.state.items=model.state.items.filter(i=>i.id!==e.id)
-      if(e.type==='MOB_HIT' && f.shot.nextState.status==='win' && !model.state.items.some(isMob))beginVictory(f.shot.nextState)
-    }
-    if(e.type==='BLOCK_CRACK')model.state.tiles=model.state.tiles.filter(t=>t.id!==e.id)
-    if(['MOB_HIT','BOMB_EXPLODE','SHIELD_BLOCK'].includes(e.type)){
-      f.distance=e.distance; f.freeze=.03
-      return
-    }
-  }
-  if(f.distance<f.shot.distance)return
+  if(!f.advance(dt,playEvent))return
   const s=model.state=f.shot.nextState
   model.superBall=false
   model.flight=null
@@ -355,7 +375,7 @@ function repeatNudge(count=0){
   drag.timer=setTimeout(()=>repeatNudge(count+1),count?55:330)
 }
 function start(e){
-  if(model.locked || model.mode || e.currentTarget.disabled || e.button!==0 || !e.isPrimary)return
+  if(isPaused() || model.locked || model.mode || e.currentTarget.disabled || e.button!==0 || !e.isPrimary)return
   const target=e.currentTarget
   const mouse=target===canvas && e.pointerType==='mouse'
   if(!mouse && !model.touch){model.touch=true;refresh()}
@@ -426,27 +446,37 @@ for(const target of [canvas,...document.querySelectorAll('#controls button,#angl
 window.addEventListener('resize',cancel)
 document.addEventListener('contextmenu',e=>e.preventDefault())
 document.addEventListener('keydown',e=>{
-  if(e.altKey || e.ctrlKey || e.metaKey)return
-  if(drag?.mouse && model.aim && (e.code==='ArrowLeft' || e.code==='ArrowRight')){
-    e.preventDefault()
-    preview(model.angle+(e.code==='ArrowLeft' ? .1 : -.1)*RAD)
+  if(e.altKey || e.ctrlKey || e.metaKey || e.isComposing)return
+  const key=e.code, confirm=key==='Space' || key==='Enter' || key==='NumpadEnter'
+  if(isPaused() || model.busy || ((model.mode==='pause' || model.mode==='map') && confirm)){
+    if(confirm)e.preventDefault()
     return
   }
-  if(e.repeat)return
-  if(e.code==='Escape' || e.code==='Space'){
+  if(drag?.mouse && model.aim && (key==='ArrowLeft' || key==='ArrowRight')){
     e.preventDefault()
+    preview(model.angle+(key==='ArrowLeft' ? .1 : -.1)*RAD)
+    return
+  }
+  if(confirm && (model.mode==='win' || model.mode==='lose')){
+    e.preventDefault()
+    if(!e.repeat)action(model.mode==='win' && (model.state.wave || model.state.id<levels.length)?'next':'retry')
+    return
+  }
+  if(key==='Escape' || (key==='Space' && !model.mode)){
+    e.preventDefault()
+    if(e.repeat)return
     if(drag){cancel();return}
     if(!model.mode)action('pause')
     else if(model.mode==='pause')action('resume')
     else if(model.mode==='map')action('back')
-  } else if(!model.mode && !model.locked){
-    if(e.code==='KeyZ')action('undo')
-    if(e.code==='KeyR')action('restart')
+  } else if(!e.repeat && !model.mode && !model.locked){
+    if(key==='KeyZ')action('undo')
+    if(key==='KeyR')action('restart')
   }
 })
 function focusChange(){
   last=0
-  if(away || document.hidden)cancel()
+  if(isPaused())cancel()
   sync()
 }
 window.addEventListener('blur',()=>{away=true;focusChange()})
@@ -460,7 +490,8 @@ function frame(now){
   last=now
   const active=!isPaused() && !model.mode
   if(active){
-    renderer.effects.advance(dt)
+    const finishing=model.victoryPending?.elapsed<FINISH_TIME
+    renderer.effects.advance(dt,finishing ? FINISH_RATE : 1)
     if(model.flight)play(dt)
     if(model.victoryPending)settleVictory(dt)
   }

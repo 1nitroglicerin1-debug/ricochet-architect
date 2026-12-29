@@ -1,6 +1,7 @@
-import { glow, oval, poly, seedRandom, spark } from './draw.js?v=14'
+import { cannonX, cannonY } from '../core/constants.mjs?v=15'
+import { glow, oval, poly, seedRandom, spark } from './draw.js?v=15'
 
-const ink='#2B170E', duration=.76, shake=.2
+const ink='#2B170E', duration=.76, shake=.14
 const colors={
   SPORE_BURST:'#baff64', BALL_SPLIT:'#eca5ff', LINK_REVIVE:'#ffe68e',
   PAD_BOOST:'#afff8a', GATE_PASS:'#ffdb5e', GEAR_HIT:'#ffbd62',
@@ -111,12 +112,49 @@ export class Effects {
   motion(id){return this.motions.get(id) ?? 0}
   blasts=[]
   sparks=[]
-  get active(){return this.blasts.length>0 || this.sparks.length>0}
+  labels=[]
+  rings=[]
+  get active(){return this.blasts.length>0 || this.sparks.length>0 || this.labels.length>0 || this.rings.length>0}
   clear(){
     this.motions.clear()
+    this.bump=null
+    this.rings.length=this.labels.length=0
     this.links.length=this.blasts.length=this.sparks.length=0
   }
-  emit({x,y,id,type,blast,fromX,fromY}){
+  label({x,y,mult},text,banner=false){
+    // Leave room for the full ascent inside the playing field, including
+    // top-row hits. Replace nearby numbers instead of stacking text.
+    const inset=banner?1.35:.48
+    x=Math.max(inset,Math.min(7-inset,x))
+    y=Math.max(1.16,Math.min(8.65,y-.32))
+    for(let i=this.labels.length-1;i>=0;i--){
+      const l=this.labels[i]
+      if(banner && l.banner){
+        if(l.text===text)return
+        this.labels.splice(i,1)
+        continue
+      }
+      if(Math.abs(l.x-x)<(banner || l.banner?1.85:.8) && Math.abs(l.y-y)<.78){
+        if(l.banner && !banner)return
+        this.labels.splice(i,1)
+      }
+    }
+    if(this.labels.length===5)this.labels.shift()
+    const color=banner?'#fff092':mult===2?'#7effff':mult===3?'#ffc2ff':'#ffdd61'
+    this.labels.push({x,y,color,text,banner,age:0,life:.65})
+  }
+  emit({x,y,id,type,blast,fromX,fromY,nx,ny},{metal,heavy,incoming,finish}={}){
+    const bomb=type==='BOMB_EXPLODE', spore=type==='SPORE_BURST'
+    if(heavy || bomb || spore){
+      const angle=incoming?Math.atan2(incoming.y2-incoming.y,incoming.x2-incoming.x):Math.atan2(y-cannonY,x-cannonX)
+      const power=bomb?5:spore?4:3
+      if(!this.bump || this.bump.age || this.bump.power<power)
+        this.bump={age:0,power,dx:Math.cos(angle),dy:Math.sin(angle)}
+    }
+    if(spore || finish){
+      if(this.rings.length===6)this.rings.shift()
+      this.rings.push({x,y,age:0,life:finish?.44:.34,color:finish?'#ffe593':'#baff6c'})
+    }
     if(['GEAR_HIT','BUMPER_HIT','RELAY_TURN'].includes(type))this.motions.set(id,1)
     if(type==='LINK_REVIVE')this.links.push({x,y,fromX,fromY,age:0,life:.42})
     const rnd=seedRandom(Math.floor(x*233+y*16))
@@ -125,41 +163,52 @@ export class Effects {
       this.blasts.push(burst(x,y,rnd))
       return
     }
-    const color=colors[type]
+    const fan=type==='BOUNCE' || type==='PRISM_PLACED'
+    const color=fan?(metal?'#ffbf39':'#a6faff'):colors[type]
     if(!color)return
     const debris=type==='BLOCK_CRACK' || type==='MOB_HIT'
-    const count=blast?5:12
+    const count=fan?7:blast?5:12
     if(this.sparks.length+count>48)this.sparks.splice(0,this.sparks.length+count-48)
     for(let i=0;i<count;i++){
-      const a=rnd()*Math.PI*2,v=1+rnd()*3
-      this.sparks.push({x,y,dx:Math.cos(a)*v,dy:Math.sin(a)*v,
-        age:0,life:.2+rnd()*.29,chip:debris && i%2,color:i%3?color:'#fff8cb'})
+      const a=fan?Math.atan2(ny,nx)+(i-3+rnd()*.4-.2)*.34:rnd()*Math.PI*2
+      const v=fan?3+rnd()*4:1+rnd()*3
+      this.sparks.push({x,y,dx:Math.cos(a)*v,dy:Math.sin(a)*v,fan,
+        age:0,life:.2+rnd()*(fan?.14:.29),chip:debris && i%2,color:i%3?color:'#fff8cb'})
     }
   }
-  advance(dt){
+  advance(dt,scale=1){
     if(dt<=0)return
     const step=Math.min(.05,dt)
     for(const [id,t] of this.motions){
       if(t<=step*5)this.motions.delete(id)
       else this.motions.set(id,t-step*5)
     }
-    for(const list of [this.blasts,this.sparks,this.links]){
+    if(this.bump && (this.bump.age+=step)>=shake)this.bump=null
+    for(const list of [this.blasts,this.sparks,this.links,this.rings,this.labels]){
       let kept=0
       for(const effect of list){
-        effect.age+=step
+        effect.age+=list===this.labels || list===this.rings?step:step*scale
         if(effect.age<(effect.life??duration))list[kept++]=effect
       }
       list.length=kept
     }
   }
   offset(){
-    // Only the newest detonation drives the camera, in CSS pixels.
-    const age=this.blasts.at(-1)?.age
-    if(age===undefined || age>=shake)return [0,0]
-    const amplitude=5*(1-age/shake)**2
-    return [amplitude*Math.cos(142*age),amplitude*Math.sin(142*age)]
+    if(!this.bump)return [0,0]
+    const {age,power,dx,dy}=this.bump
+    const amplitude=power*(1-age/shake)**2*Math.cos(135*age)
+    return [amplitude*dx,amplitude*dy]
   }
   draw(c){
+    for(const {x,y,age,life,color} of this.rings){
+      const t=age/life,r=.27+1.85*(1-(1-t)**3)
+      c.save()
+      c.globalAlpha=(1-t)**1.5
+      glow(c,x,y,2.4,color+'cf')
+      oval(c,x,y,r,r,null,color,.095*(1-t))
+      oval(c,x,y,r*.92,r*.92,null,'#fffed9',.026)
+      c.restore()
+    }
     for(const l of this.links){
       const f=1-l.age/l.life
       poly(c,[l.fromX,l.fromY,l.x,l.y],null,'#fff2a1',.09*f)
@@ -169,11 +218,30 @@ export class Effects {
     for(const s of this.sparks){
       const u=s.age/s.life,d=s.age*(1-.5*u)
       const x=s.x+s.dx*d,y=s.y+s.dy*d+3*s.age*s.age,r=.13*(1-u)
-      if(s.chip){
+      if(s.fan){
+        const trail=[x-s.dx*.036*(1-u),y-s.dy*.036*(1-u),x,y]
+        poly(c,trail,null,s.color,r*.46)
+        poly(c,trail,null,'#fffde5',r*.21)
+      } else if(s.chip){
         c.save(); c.translate(x,y); c.rotate(u*7)
         poly(c,[-r,-r,.7*r,-.5*r,r,.3*r,0,r],s.color,ink,r*.24)
         c.restore()
       } else spark(c,x,y,r,s.color)
+    }
+    for(const l of this.labels){
+      const t=l.age/l.life
+      c.save()
+      c.translate(l.x,l.y-.81*(1-(1-t)**2))
+      const scale=.01*(1+.15*Math.sin(Math.min(1,t*3.4)*Math.PI))
+      c.scale(scale,scale)
+      c.globalAlpha=clamp((1-t)*2.5)
+      c.font=l.banner?'900 29px "Segoe UI", Arial, sans-serif':'900 38px "Segoe UI", Arial, sans-serif'
+      c.textAlign='center';c.textBaseline='middle'
+      c.strokeStyle='#25132f';c.lineWidth=7
+      c.strokeText(l.text,0,0,l.banner?222:76)
+      c.fillStyle=l.color
+      c.fillText(l.text,0,0,l.banner?222:76)
+      c.restore()
     }
   }
 }

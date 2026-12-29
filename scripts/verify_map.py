@@ -164,7 +164,7 @@ def endless(browser,url,errors):
     for wave in (1,2):
         page.wait_for_selector(f'#arena[data-wave="{wave}"]')
         route=page.evaluate("""async run=>{
-          const {generateWave}=await import('./src/core/endless.mjs?v=14')
+          const {generateWave}=await import('./src/core/endless.mjs?v=15')
           return generateWave(run.seed,run.wave).solution
         }""",page.evaluate(SAVE+'.endlessRun'))
         for i,a in enumerate(route):
@@ -226,6 +226,9 @@ def endless(browser,url,errors):
     page.reload()
     page.wait_for_selector('#arena[data-level="1"]')
     page.evaluate('events.game_api_pause()')
+    for key in ['Escape', 'Space', 'r', 'h', 'z']:
+        page.keyboard.press(key)
+    assert page.locator('#overlay').is_hidden()
     assert page.evaluate('log.start===log.stop')
     page.evaluate('events.game_api_resume()')
     assert page.evaluate('log.start===log.stop+1')

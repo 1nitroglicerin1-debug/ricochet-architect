@@ -1,11 +1,14 @@
+const pentatonic=[0,2,4,7,9,12,14,16,19,21]
+
 export class Sound {
   index=0
   until=0
   get playing(){return !!this.ctx && !this.silent && this.ctx.currentTime<this.until}
   unlock() {
-    if(!globalThis.AudioContext)return
+    if(this.silent || !globalThis.AudioContext || globalThis.navigator?.userActivation?.hasBeenActive===false)return
     if(!this.ctx){
-      const ctx=this.ctx=new AudioContext()
+      try {this.ctx=new AudioContext()} catch {return}
+      const ctx=this.ctx
       this.master=ctx.createGain()
       this.master.connect(ctx.destination)
       this.mute(this.silent)
@@ -29,31 +32,43 @@ export class Sound {
     osc.connect(env);env.connect(this.master)
     osc.start(start);osc.stop(start+duration)
   }
-  play(type){
-    if(!this.ctx || this.silent)return
+  play(type,metal=false){
+    if(type==='SHOT_FIRED')this.index=0
+    const step=this.index
+    if(type==='BOUNCE')this.index=Math.min(step+1,pentatonic.length-1)
+    if(!this.ctx || this.silent || this.ctx.state==='closed')return
     switch(type){
       case 'LEVEL_WIN':
-        this.tone(660,.46,'sine',0,880,.33)
-        this.tone(1320,.53,'sine',.04,1760,.17)
+        for(const [i,hz] of [330,415.3,493.88,659.26].entries())
+          this.tone(hz,.68,'sine',i*.018,hz,.23-i*.024)
         break
-      case 'SHOT_FIRED': this.index=0; this.tone(470,.18,'triangle',0,72); break
+      case 'SHOT_FIRED': this.tone(470,.18,'triangle',0,72); break
       case 'MOB_HIT':
       case 'GATE_PASS':
       case 'PAD_BOOST':
       case 'ORB_BOOST':
+        this.tone(type==='MOB_HIT'?247:659,.18,'triangle',0,330,.32)
+        break
       case 'BOUNCE': {
-        const i=this.index++%20
-        const hz=330*2**(([0,2,4,7,9][i%5]+12*Math.floor(i/5))/12)
-        this.tone(hz,.29);this.tone(hz*2,.14,'sine',.018,hz*2,.17)
+        const hz=330*2**(pentatonic[step]/12)
+        const level=.46/(1+.065*step)
+        this.tone(hz,.25,'sine',0,hz,level)
+        this.tone(hz*2,.12,'sine',.009,hz*2,level*.34)
+        if(metal){
+          this.tone(hz*2.71,.32,'sine',0,hz*2.69,level*.42)
+          this.tone(hz*4.13,.089,'sine',0,hz*4.1,level*.23)
+        }
         break
       }
       case 'LINK_REVIVE':
       case 'BALL_SPLIT':
-      case 'PRISM_PLACED':
       case 'PORTAL_JUMP':
+      case 'PRISM_PLACED':
+        if(metal)this.tone(2360,.22,'sine',0,2352,.21)
         this.tone(1070,.39);this.tone(1605,.37,'sine',.067);break
       case 'SHIELD_BLOCK':this.tone(140,.21,'triangle',0,58);break
       case 'BLOCK_CRACK':
+      case 'SPORE_BURST':
       case 'BOMB_EXPLODE':{
         const c=this.ctx,d=type==='BLOCK_CRACK'?.19:.55
         const b=c.createBuffer(1,c.sampleRate*d,c.sampleRate), data=b.getChannelData(0)
@@ -61,7 +76,9 @@ export class Sound {
         const src=c.createBufferSource(),filter=c.createBiquadFilter()
         src.buffer=b;filter.frequency.value=d<.2?2400:550
         src.connect(filter);filter.connect(this.master);src.start()
-        this.tone(137,d,'triangle',0,34,.97);break
+        this.tone(137,d,'triangle',0,34,.69)
+        if(d>.2)this.tone(type==='SPORE_BURST'?105:88,.42,'sine',0,37,.83)
+        break
       }
     }
   }
